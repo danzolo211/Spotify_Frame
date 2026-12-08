@@ -80,6 +80,17 @@ bool bgsLoad(int i, uint8_t* buf) {
   return got == BG_BYTES;
 }
 
+bool bgsWasRecent(int i) {
+  for (int recent : bgRecent)
+    if (recent == i) return true;
+  return false;
+}
+
+void bgsRemember(int i) {
+  bgRecent[bgRecentPos] = i;
+  bgRecentPos = (bgRecentPos + 1) % BG_RECENT;
+}
+
 int bgsPickRandom(bool night) {
   if (!nBgs) return -1;
   for (int tries = 0; tries < 80; tries++) {
@@ -88,12 +99,8 @@ int bgsPickRandom(bool night) {
     if (b.special) continue;
     if (night && !b.night) continue;
     if (!night && b.night && tries < 40) continue;  // night scenes mostly at night
-    bool rec = false;
-    for (int r = 0; r < BG_RECENT; r++)
-      if (bgRecent[r] == i) rec = true;
-    if (rec && tries < 60) continue;
-    bgRecent[bgRecentPos] = i;
-    bgRecentPos = (bgRecentPos + 1) % BG_RECENT;
+    if (bgsWasRecent(i) && tries < 60) continue;
+    bgsRemember(i);
     return i;
   }
   return 2 % nBgs;

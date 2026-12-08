@@ -110,8 +110,7 @@ static int pickBgFor(const Verse& verse, bool night, const String& theme = "") {
   struct Fit { int16_t w, h, size; };
   Fit layouts[64];
   int used = 0;
-  int size = 0, best = -1, ties = 0;
-  bool themed = false;
+  int bestRank = 0, best = -1, ties = 0;
   for (int i = 0; i < bgsCount(); ++i) {
     const auto& bg = bgsGet(i);
     if (bg.special || bg.night != night) continue;
@@ -129,17 +128,20 @@ static int pickBgFor(const Verse& verse, bool night, const String& theme = "") {
     }
     if (!fit) continue;
     const bool matches = theme.length() && bg.theme == theme;
-    if (fit < size || (fit == size && themed && !matches)) continue;
-    if (fit > size || (matches && !themed)) {
-      size = fit;
-      themed = matches;
+    const int rank = fit * 4 + (matches ? 2 : 0) + (bgsWasRecent(i) ? 0 : 1);
+    if (rank < bestRank) continue;
+    if (rank > bestRank) {
+      bestRank = rank;
       ties = 0;
     }
     // Avoid an immediate repeat when the pool has more than one match.
     if (i == app.bgId && ties > 0) continue;
     if (++ties == 1 || best == app.bgId || random(ties) == 0) best = i;
   }
-  if (best >= 0) return best;
+  if (best >= 0) {
+    bgsRemember(best);
+    return best;
+  }
   for (int i = 0; i < bgsCount(); ++i)
     if (!bgsGet(i).special && bgFitsVerse(verse, i)) return i;
   return bgsPickRandom(night);
