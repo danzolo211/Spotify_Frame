@@ -1,10 +1,13 @@
 #include "render.h"
+#include "note_render.h"
 #include "epaper.h"
 #include "bgs.h"
 #include "state.h"
 #include "util.h"
 #include "config.h"
 
+#include "font_VerseLarge.h"
+#include "font_VerseMedium.h"
 #include "font_ScriptLg.h"
 #include "font_ScriptMd.h"
 #include "font_ScriptSm.h"
@@ -20,6 +23,7 @@
 static uint8_t* bgBuf = nullptr;
 
 void renderInit() {
+  canvas.setTextWrap(false);
   bgBuf = (uint8_t*)ps_malloc(BG_BYTES);
   if (!bgBuf) bgBuf = (uint8_t*)malloc(BG_BYTES);
 }
@@ -174,7 +178,7 @@ void renderVerse(const Verse& v, int bgId) {
   const int cx = zx + zw / 2;
   const int refBlock = SerifRefIt.yAdvance + 8;
 
-  static const GFXfont* chain[] = { &ScriptLg, &ScriptMd, &ScriptSm, &SerifIt };
+  static const GFXfont* chain[] = { &VerseLarge, &VerseMedium, &SerifIt };
   String lines[MAX_LINES];
   const GFXfont* font = &SerifIt;
   int nLines = 0, lineH = SerifIt.yAdvance;
@@ -226,12 +230,12 @@ void renderVerse(const Verse& v, int bgId) {
 // Does this verse fit a text zone of (zw x zh) using the same font chain and
 // word-wrap the real renderer uses? (mirrors the loop in renderVerse). Lets the
 // firmware pair long verses only with roomy backgrounds instead of truncating.
-bool renderVerseFits(const String& text0, const String& ref, int zw, int zh) {
+int renderVerseTypeSize(const String& text0, const String& ref, int zw, int zh) {
   String text = text0;
   if (ADD_QUOTES && !text.startsWith("\"")) text = "\"" + text + "\"";
   const int refBlock = SerifRefIt.yAdvance + 8;
-  if (textWidth(&SerifRefIt, ref) > zw) return false;
-  static const GFXfont* chain[] = { &ScriptLg, &ScriptMd, &ScriptSm, &SerifIt };
+  if (textWidth(&SerifRefIt, ref) > zw) return 0;
+  static const GFXfont* chain[] = { &VerseLarge, &VerseMedium, &SerifIt };
   String lines[MAX_LINES];
   for (const GFXfont* f : chain) {
     int lh = f->yAdvance;
@@ -239,9 +243,9 @@ bool renderVerseFits(const String& text0, const String& ref, int zw, int zh) {
     if (maxLines < 1) continue;
     if (maxLines > MAX_LINES) maxLines = MAX_LINES;
     int n = wrapText(text, f, zw, lines, maxLines);
-    if (n > 0 && verseLayoutFits(f, lines, n, ref, zw, zh)) return true;
+    if (n > 0 && verseLayoutFits(f, lines, n, ref, zw, zh)) return f->yAdvance;
   }
-  return false;
+  return 0;
 }
 
 // ---------------------------------------------------------------- spotify
@@ -413,52 +417,9 @@ void renderSpotify(const uint8_t* artBits, bool artValid) {
 
 // ---------------------------------------------------------------- note
 void renderNote(const String& text, const String& from) {
-  int bgId = bgsNoteFrame();
-  const BgInfo& bg = bgsGet(bgId);
-  canvas.fillScreen(PAPER);
-  if (bgBuf && bgsLoad(bgId, bgBuf))
-    canvas.drawBitmap(0, 0, bgBuf, SCREEN_W, SCREEN_H, INK);
-
-  const int zx = bg.zx + 6, zy = bg.zy, zw = bg.zw - 12, zh = bg.zh;
-  const int cx = zx + zw / 2;
-  letterSpaced(&SansSmall, "A NOTE FOR YOU", cx - 66, zy + 10, 3, INK);
-
-  String body = utf8ToLatin1(text);
-  static const GFXfont* chain[] = {
-    &ScriptLg, &ScriptMd, &ScriptSm, &SerifIt, &SansSmall
-  };
-  String lines[MAX_LINES];
-  const GFXfont* font = &SerifIt;
-  int nLines = 0, lineH = SerifIt.yAdvance;
-  int fromBlock = from.length() ? SerifRefIt.yAdvance + 8 : 0;
-  for (const GFXfont* f : chain) {
-    int maxLines = (zh - 26 - fromBlock) / f->yAdvance;
-    if (maxLines < 1) continue;
-    int n = wrapText(body, f, zw, lines, min(maxLines, MAX_LINES));
-    if (n > 0) { font = f; nLines = n; lineH = f->yAdvance; break; }
-  }
-  if (nLines == 0) {   // longer than the whole chain: fill the zone with the
-    font = &SansSmall; // smallest font and ellipsize, rather than collapsing a
-    lineH = SansSmall.yAdvance;                     // whole note to one "..." line
-    int maxLines = max(1, (zh - 26 - fromBlock) / lineH);
-    if (maxLines > MAX_LINES) maxLines = MAX_LINES;
-    String t = body;
-    while (nLines <= 0 && t.length() > 8) {
-      t.remove(t.length() - 8);
-      nLines = wrapText(t + "...", font, zw, lines, maxLines);
-    }
-    if (nLines <= 0) { lines[0] = fitEllipsis(&SansSmall, body, zw); nLines = 1; }
-  }
-
-  int block = nLines * lineH + fromBlock;
-  int top = zy + 26 + (zh - 26 - block) / 2;
-  int ascent = (int)(lineH * 0.72);
-  for (int i = 0; i < nLines; i++)
-    drawCentered(font, lines[i], cx, top + i * lineH + ascent, INK);
-  if (from.length()) {
-    String f = "- " + utf8ToLatin1(from);
-    drawCentered(&SerifRefIt, f, cx,
-                 top + nLines * lineH + 6 + (int)(SerifRefIt.yAdvance * 0.72), INK);
+  if (const char* error = renderNotePreview(canvas, text, from, false)) {
+    renderMessage("This note could not fit.", "Please send a shorter note.");
+    Serial.println(error);
   }
 }
 

@@ -53,6 +53,8 @@ FONTS = [
     ("ScriptMd", "DancingScript.ttf", 700, 28, 106, 33),
     ("ScriptSm", "DancingScript.ttf", 700, 23, 100, 28),
     ("SerifIt", "LiterataItalic.ttf", (8, 600), 18, 108, 25),
+    ("VerseLarge", "LiterataItalic.ttf", (8, 650), 27, 108, 31),
+    ("VerseMedium", "LiterataItalic.ttf", (8, 650), 23, 108, 27),
     ("SerifRefIt", "LiterataItalic.ttf", (8, 600), 16, 110, 22),
     ("SansBold", "PoppinsSemiBold.ttf", None, 21, 124, None),
     ("SansMed", "PoppinsMedium.ttf", None, 16, 124, None),
@@ -169,7 +171,7 @@ def write_header(cname, bitmaps, glyphs, y_advance):
     for i, (off, w, h, adv, xo, yo) in enumerate(glyphs):
         code = FIRST + i
         ch = chr(code)
-        cmt = ch if code < 127 and ch.isprintable() and ch != "\\" else "?"
+        cmt = ch if 32 < code < 127 and ch.isprintable() and ch != "\\" else "?"
         lines.append(f"  {{ {off}, {w}, {h}, {adv}, {xo}, {yo} }}, // 0x{FIRST + i:02X} {cmt}")
     lines.append("};")
     lines.append("")

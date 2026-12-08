@@ -18,7 +18,19 @@ static uint16_t partials = 0;
 static uint32_t lastFullMs = 0;
 static uint32_t lastPushMs = 0;
 static uint32_t refreshes = 0;
+static bool powerOffPending = false;
+static uint32_t powerOffDueAt = 0;
 static const int CLEAN_MAX_H = 100;
+
+static void epdPowerOffNow() {
+  display.epd2.powerOff();
+  powerOffPending = false;
+}
+
+static void epdHoldPartialPower() {
+  powerOffPending = true;
+  powerOffDueAt = millis() + EPD_PARTIAL_POWER_HOLD_MS;
+}
 
 void epdInit() {
   SPI.begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
@@ -81,18 +93,18 @@ void epdPush(PushMode mode, int x, int y, int w, int h) {
                                           x0, y, w0, h, true);
   else
     display.epd2.writeImageToPrevious(buf, 0, 0, SCREEN_W, SCREEN_H, true);
-  // powerOff (NOT hibernate): stops the panel driving voltage to prevent
-  // fading, but KEEPS the RAM. hibernate() deep-sleeps + resets on next use,
-  // which would wipe the baseline we just set and bring the ghosting back.
-  display.epd2.powerOff();
+  // Full refreshes can power down immediately. Partial refreshes stay powered
+  // briefly so lyric/progress strips do not power-cycle the whole glass every
+  // line; epdPowerTick() powers down once updates have gone quiet.
+  if (mode == PUSH_FULL) epdPowerOffNow();
+  else epdHoldPartialPower();
   lastPushMs = millis();
   refreshes++;
 }
 
-// The two-phase "clean" repaint of a small strip, WITHOUT the rate-limit wait
-// and WITHOUT touching the full-refresh budget. Routing changing glyphs through
-// white (white->content) is the only way to keep text razor-crisp on this panel;
-// timer-only updates use this direct clean path. Callers gate cadence themselves.
+// The two-phase "clean" repaint of a small strip. Use it when old black pixels
+// must be erased inside that strip (lyrics, resets/seeks). Phase 1 is visible,
+// so callers keep the window small and disjoint from unrelated UI.
 static void regionCleanCore(int x, int y, int w, int h) {
   if (w <= 0 || h <= 0) return;
   if (x < 0) { w += x; x = 0; }
@@ -133,7 +145,7 @@ static void regionCleanCore(int x, int y, int w, int h) {
   display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
                                         x0, y, w0, h, true);
 
-  display.epd2.powerOff();
+  epdHoldPartialPower();
   lastPushMs = millis();
   refreshes += 2;
 }
@@ -216,18 +228,49 @@ void epdPushRegionMaskedClean(int x, int y, int w, int h,
   display.refresh(x0, y, w0, h);
   display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
                                         x0, y, w0, h, true);
-  display.epd2.powerOff();
+  epdHoldPartialPower();
   lastPushMs = millis();
   refreshes += 2;
 }
 
-// Lyric / Now-Playing-timer strip repaint. Same crisp white->content clean, but it
-// deliberately does NOT wait MIN_REFRESH_GAP_MS (the caller spaces lines with a
-// non-blocking LYRIC_MIN_GAP_MS skip) and does NOT count toward PARTIALS_BEFORE_FULL
-// — so a song never triggers a full-screen flash. Each clean is self-crisping, so
-// no periodic full refresh is needed; the next song's commit does a full anyway.
+void epdPushRegionDiff(int x, int y, int w, int h) {
+  if (w <= 0 || h <= 0) return;
+  if (x < 0) { w += x; x = 0; }
+  if (y < 0) { h += y; y = 0; }
+  if (x >= SCREEN_W || w <= 0) return;
+  if (y >= SCREEN_H || h <= 0) return;
+  if (w > SCREEN_W - x) w = SCREEN_W - x;
+  if (h > SCREEN_H - y) h = SCREEN_H - y;
+  if (h > CLEAN_MAX_H) h = CLEAN_MAX_H;
+
+  int x0 = x & ~7;
+  int x1 = (x + w + 7) & ~7;
+  int w0 = x1 - x0;
+  if (x0 < 0) x0 = 0;
+  if (w0 > SCREEN_W - x0) w0 = SCREEN_W - x0;
+
+  const uint8_t* buf = canvas.getBuffer();
+  display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H,
+                              x0, y, w0, h, true);
+  display.refresh(x0, y, w0, h);
+  display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
+                                        x0, y, w0, h, true);
+  epdHoldPartialPower();
+  lastPushMs = millis();
+  refreshes++;
+}
+
+// Lyric strip repaint. Lyrics need the white phase to erase old glyphs cleanly;
+// the important change is that the clean no longer immediately powers the whole
+// panel down afterward, so the bottom strip stays stable.
 void epdPushLyric(int x, int y, int w, int h) {
   regionCleanCore(x, y, w, h);
+}
+
+void epdPowerTick() {
+  if (powerOffPending && (int32_t)(millis() - powerOffDueAt) >= 0) {
+    epdPowerOffNow();
+  }
 }
 
 uint32_t epdRefreshCount() { return refreshes; }

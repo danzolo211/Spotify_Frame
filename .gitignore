@@ -21,3 +21,6 @@ __pycache__/
 # --- local tooling / editor state ---
 .serena/
 .claude/
+
+# Generated release or offline asset include
+Spotify_Frame/ota_generated.h

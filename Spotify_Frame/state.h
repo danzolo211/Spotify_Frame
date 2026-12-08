@@ -6,6 +6,7 @@ enum Mode : uint8_t { MODE_BOOT, MODE_SPOTIFY, MODE_VERSE, MODE_NOTE, MODE_SPECI
 struct Settings {
   uint16_t verseMin;
   uint16_t idleMin;
+  bool spotifyOn;
   uint16_t progressS;
   int16_t lyricLeadMs;
   uint8_t quietStart, quietEnd;
@@ -17,7 +18,7 @@ struct Settings {
 
 struct NoteState {
   bool active = false;
-  String text, from;
+  String text, from, id;
   uint32_t until = 0;      // millis deadline; 0 = until dismissed
 };
 
@@ -44,6 +45,10 @@ struct AppState {
   bool specialShownToday = false;
   // last known track (for the app's Now screen)
   String trackTitle, trackArtist, trackAlbum, trackId;
+  String trackDeviceName, trackDeviceType;
+  bool trackDeviceActive = false;
+  bool trackShuffle = false;
+  int trackDeviceVolume = -1;
   bool trackPlaying = false;
   long trackProgress = 0, trackDuration = 1;
 };

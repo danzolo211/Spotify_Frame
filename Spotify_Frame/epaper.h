@@ -15,11 +15,14 @@ void epdInit();
 void epdPush(PushMode mode, int x = 0, int y = 0, int w = SCREEN_W, int h = SCREEN_H);
 
 // Repaints a region "cleanly": it blanks the region to white, then paints the
-// current canvas into it — back to back. Routing every update through white
-// stops the fast-partial waveform from piling up ghosts on changing glyphs
-// (the progress digits / play-pause icon). Use for small regions whose content
-// changes shape; a plain PUSH_REGION is fine for the monotonic progress bar.
+// current canvas into it back to back. Use only for small isolated regions where
+// old black pixels must be erased.
 void epdPushRegionClean(int x, int y, int w, int h);
+
+// Single differential partial update from the current controller baseline to
+// the current canvas. This is the no-blank path for normal progress/timestamp
+// ticks.
+void epdPushRegionDiff(int x, int y, int w, int h);
 
 struct EpdCleanRect {
   int x, y, w, h;
@@ -33,9 +36,8 @@ void epdPushRegionMaskedClean(int x, int y, int w, int h,
                               int cleanRectCount,
                               const uint8_t* phase1Canvas = nullptr);
 
-// Crisp white->content clean of a small strip for the live-lyric line and the
-// Now-Playing timer/bar: no rate-limit wait and no full-refresh budget, so lyric
-// playback never causes a full-screen flash. Cadence is gated by the caller.
-// Both panel-RAM writes and both refreshes are confined to the requested window.
+// Live-lyric strip update. This cleans only the lyric band so old lyric glyphs
+// cannot remain; delayed panel power-off keeps the bottom strip from pulsing.
 void epdPushLyric(int x, int y, int w, int h);
+void epdPowerTick();
 uint32_t epdRefreshCount();

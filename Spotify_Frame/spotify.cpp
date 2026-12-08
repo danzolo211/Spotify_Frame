@@ -1,5 +1,5 @@
 #include "spotify.h"
-#include "secrets.h"
+#include "private_config.h"
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -39,11 +39,23 @@ static String b64(const String& in) {
 
 static void loadCredsFromNvs() {
   Preferences p;
-  p.begin("gf", true);
+  p.begin("gf_fallback", true);
   clientId = p.getString("sp_id", SP_CLIENT_ID);
   clientSecret = p.getString("sp_secret", SP_CLIENT_SECRET);
   refreshToken = p.getString("sp_refresh", SP_REFRESH_TOKEN);
   p.end();
+  p.begin("gf", true);
+  clientId = p.getString("sp_id", clientId);
+  clientSecret = p.getString("sp_secret", clientSecret);
+  refreshToken = p.getString("sp_refresh", refreshToken);
+  p.end();
+}
+
+static void resetTokenState() {
+  accessToken = "";
+  tokenExpiresAt = 0;
+  cooldownUntil = 0;
+  linkState = SP_LINK_UNKNOWN;
 }
 
 void spotifyBegin() {
@@ -54,17 +66,13 @@ void spotifyBegin() {
 }
 
 // Test credentials without persisting them. NVS (her saved account) is never
-// written, so it cannot be lost; the frame simply runs on these creds in RAM.
-// A reboot — or spotifyRevertToSaved() — brings her account back.
+// written; /api/spotify/test restores the saved credentials before it replies.
 void spotifySetCredsTemp(const String& id, const String& secret,
                          const String& refresh) {
   clientId = id;
   clientSecret = secret;
   refreshToken = refresh;
-  accessToken = "";
-  tokenExpiresAt = 0;
-  cooldownUntil = 0;
-  linkState = SP_LINK_UNKNOWN;
+  resetTokenState();
   if (spotifyConfigured()) refreshAccessToken();   // verify now, for an instant answer
 }
 
@@ -72,11 +80,28 @@ void spotifySetCredsTemp(const String& id, const String& secret,
 // does the same thing on its own, because the override only ever lived in RAM.
 void spotifyRevertToSaved() {
   loadCredsFromNvs();
-  accessToken = "";
-  tokenExpiresAt = 0;
-  cooldownUntil = 0;
-  linkState = SP_LINK_UNKNOWN;
+  resetTokenState();
   if (spotifyConfigured()) refreshAccessToken();
+}
+
+void spotifyUseFirmwareCreds() {
+  Preferences p;
+  p.begin("gf", false);
+  p.remove("sp_id");
+  p.remove("sp_secret");
+  p.remove("sp_refresh");
+  p.end();
+  loadCredsFromNvs();
+  resetTokenState();
+  if (spotifyConfigured()) refreshAccessToken();
+}
+
+bool spotifyHasSavedOverride() {
+  Preferences p;
+  p.begin("gf", true);
+  bool any = p.isKey("sp_id") || p.isKey("sp_secret") || p.isKey("sp_refresh");
+  p.end();
+  return any;
 }
 
 bool spotifyConfigured() {
@@ -96,9 +121,7 @@ void spotifySetCreds(const String& id, const String& secret,
   if (secret.length()) { p.putString("sp_secret", secret); clientSecret = secret; }
   if (refresh.length()) { p.putString("sp_refresh", refresh); refreshToken = refresh; }
   p.end();
-  accessToken = "";
-  tokenExpiresAt = 0;
-  linkState = SP_LINK_UNKNOWN;
+  resetTokenState();
   // Verify right away so the app can say "linked ✓" or "credentials rejected"
   // within a moment of her pressing Save — no waiting for the next poll.
   if (spotifyConfigured()) refreshAccessToken();
@@ -158,7 +181,7 @@ int spotifyPoll(Track& t) {
   http.setTimeout(8000);
   const char* retryAfter[] = { "Retry-After" };
   http.collectHeaders(retryAfter, 1);
-  http.begin(client, "https://api.spotify.com/v1/me/player/currently-playing");
+  http.begin(client, "https://api.spotify.com/v1/me/player");
   http.addHeader("Authorization", "Bearer " + accessToken);
   int code = http.GET();
   if (code == 204) { http.end(); return SP_IDLE; }
@@ -179,7 +202,12 @@ int spotifyPoll(Track& t) {
   // filter: the raw payload is huge (available_markets etc.)
   JsonDocument filter;
   filter["is_playing"] = true;
+  filter["shuffle_state"] = true;
   filter["progress_ms"] = true;
+  filter["device"]["name"] = true;
+  filter["device"]["type"] = true;
+  filter["device"]["is_active"] = true;
+  filter["device"]["volume_percent"] = true;
   filter["item"]["id"] = true;
   filter["item"]["name"] = true;
   filter["item"]["duration_ms"] = true;
@@ -197,7 +225,12 @@ int spotifyPoll(Track& t) {
 
   t.id = doc["item"]["id"].as<String>();
   t.playing = doc["is_playing"].as<bool>();
+  t.shuffle = doc["shuffle_state"].as<bool>();
   t.progress = doc["progress_ms"].as<long>();
+  t.deviceName = doc["device"]["name"].as<String>();
+  t.deviceType = doc["device"]["type"].as<String>();
+  t.deviceActive = doc["device"]["is_active"].as<bool>();
+  t.deviceVolume = doc["device"]["volume_percent"] | -1;
   t.duration = doc["item"]["duration_ms"].as<long>();
   t.title = doc["item"]["name"].as<String>();
   t.album = doc["item"]["album"]["name"].as<String>();

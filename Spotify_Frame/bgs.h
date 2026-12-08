@@ -16,6 +16,8 @@ bool bgsBegin();
 int  bgsCount();
 const BgInfo& bgsGet(int i);
 bool bgsLoad(int i, uint8_t* buf);            // BG_BYTES, bit 1 = black
+bool bgsWasRecent(int i);
+void bgsRemember(int i);
 int  bgsPickRandom(bool night = false);       // skips specials, avoids repeats
 int  bgsPickThemed(const char* theme, bool night);  // matching-theme scene, or -1
 int  bgsNoteFrame();                          // index of the note frame

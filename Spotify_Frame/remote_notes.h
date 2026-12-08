@@ -5,3 +5,6 @@
 
 void remoteNotesBegin();
 void remoteNotesTick();   // call from loop(); self-throttles its polling
+
+// True when disabled or after a successful response from the remote relay.
+bool remoteNotesHealthy();

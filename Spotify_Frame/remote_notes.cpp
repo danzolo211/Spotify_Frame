@@ -1,16 +1,17 @@
 #include "remote_notes.h"
 #include "state.h"
-#include "secrets.h"
+#include "private_config.h"
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <time.h>
+#include <Preferences.h>
 
-#ifndef NOTES_TOPIC
-#define NOTES_TOPIC ""
-#endif
+static String notesTopic;
+static bool relaySeen = false;
+bool remoteNotesHealthy() { return notesTopic.length() <= 3 || relaySeen; }
 
 // How often to check for a new note. Notes are rare and ntfy's poll is cheap,
 // but keep it gentle so it never competes with Spotify polling.
@@ -22,12 +23,16 @@ static uint32_t sinceUnix = 0;    // only accept messages at/after this time
 static bool clockReady() { return time(nullptr) > 1600000000; }
 
 void remoteNotesBegin() {
+  Preferences config;
+  config.begin("gf_fallback", true);
+  notesTopic = config.getString("note_topic", NOTES_TOPIC);
+  config.end();
   nextPollAt = millis() + 5000;   // let Wi-Fi + NTP settle first
   sinceUnix = 0;                  // primed on the first poll once the clock is set
 }
 
 void remoteNotesTick() {
-  if (sizeof(NOTES_TOPIC) <= 4) return;          // remote notes disabled ("")
+  if (notesTopic.length() <= 3) return;          // remote notes disabled ("")
   if (WiFi.status() != WL_CONNECTED) return;
   if ((int32_t)(millis() - nextPollAt) < 0) return;
   nextPollAt = millis() + POLL_MS;
@@ -39,7 +44,7 @@ void remoteNotesTick() {
     return;
   }
 
-  String url = String("https://ntfy.sh/") + NOTES_TOPIC +
+  String url = String("https://ntfy.sh/") + notesTopic +
                "/json?poll=1&since=" + String(sinceUnix);
 
   WiFiClientSecure client;
@@ -50,12 +55,13 @@ void remoteNotesTick() {
   if (!http.begin(client, url)) return;
   int code = http.GET();
   if (code != 200) { http.end(); return; }
+  relaySeen = true;
   String payload = http.getString();             // small: a few NDJSON lines
   http.end();
 
   // ntfy returns one JSON object per line, oldest first. Keep the newest note
   // that carries our payload; apply it once.
-  String bestText, bestFrom;
+  String bestText, bestFrom, bestId;
   int bestMinutes = 30;
   uint32_t bestTime = 0;
 
@@ -83,14 +89,16 @@ void remoteNotesTick() {
       bestTime = mt;
       bestText = text;
       bestFrom = body["from"] | "";
-      bestMinutes = body["minutes"] | 30;
+      bestMinutes = constrain(body["minutes"] | 30, 0, 1440);
+      bestId = body["id"] | "";
+      if (bestId.length() > 64) bestId = "";
     }
   }
 
   if (bestText.length()) {
-    if (bestText.length() > 300) bestText = bestText.substring(0, 300);
     app.pending.note.text = bestText;
     app.pending.note.from = bestFrom;
+    app.pending.note.id = bestId;
     app.pending.note.until =
         bestMinutes > 0 ? millis() + (uint32_t)bestMinutes * 60000UL : 0;
     app.pending.newNote = true;

@@ -20,12 +20,14 @@ import os
 import sys
 
 from PIL import Image
+from functools import lru_cache
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import preview_app as p          # noqa: E402  reuse the font-accurate mirror
 
-REVIEW = os.path.join(HERE, "previews", "review")
+REVIEW = Path(HERE).parent / "build" / "visual-review" / "audit"
 os.makedirs(REVIEW, exist_ok=True)
 
 W, H = 400, 300
@@ -148,10 +150,16 @@ def prove_all_verses_fit():
     fitting night scene. This matches firmware auto-pick behavior: it may choose
     among many scenes, but it is not allowed to render a non-fitting one."""
     failures = []
+    @lru_cache(maxsize=None)
+    def layout_fits(width, height, text, ref):
+        if p.ADD_QUOTES and not text.startswith('"'):
+            text = '"' + text + '"'
+        return p._fit(text, width - 12, height, ref=ref) is not None
+
     for label, pred in (("day", _day), ("night", _night)):
         pool = [b for b in p.BGS if pred(b)]
         for v in p.VERSES:
-            fits = [b["name"] for b in pool if p._fits(b, v["t"], v["r"])]
+            fits = [b["name"] for b in pool if layout_fits(*b["zone"][2:], v["t"], v["r"])]
             if not fits:
                 failures.append((label, v["i"], v["r"], v["t"]))
     return failures
@@ -177,6 +185,11 @@ def main():
             os.path.join(REVIEW, f"{b['i']:02d}_{b['name']}_art.png"))
         if not b["tags"] or "night" in b["tags"] or "water" in b["tags"]:
             text, ref = SAMPLE.get(b["name"], DEFAULT)
+            if not p._fits(b, text, ref):
+                sample = next((v for v in sorted(p.VERSES, key=lambda v: len(v["t"]))
+                               if p._fits(b, v["t"], v["r"])), None)
+                if sample:
+                    text, ref = sample["t"], sample["r"]
             try:
                 unpack(p.render_verse(b, {"t": text, "r": ref})).save(
                     os.path.join(REVIEW, f"{b['i']:02d}_{b['name']}.png"))
@@ -195,7 +208,7 @@ def main():
     else:
         print(f"FIT-ALL PASS  {len(p.VERSES)} verses have >=1 day and >=1 night fit")
     print(f"{len(p.BGS)} scenes  |  {nfail} FAIL  {nwarn} WARN  "
-          f"->  previews: tools/previews/review/")
+          f"->  build/visual-review/audit/")
     return nfail
 
 

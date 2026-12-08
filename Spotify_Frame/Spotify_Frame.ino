@@ -37,6 +37,9 @@
 #include "netmgr.h"
 #include "webapi.h"
 #include "remote_notes.h"
+#include "private_config.h"
+#include "ota.h"
+#include <Preferences.h>
 
 // ------------------------------------------------------------ locals
 static uint32_t nextPollAt = 0;
@@ -51,6 +54,7 @@ static String shownElapsedText = "";
 static uint8_t shownProgressStrip[(SCREEN_W / 8) * NP_BAR_STRIP_H];
 static bool artValid = false;
 static bool prevPlaying = false;
+static bool spotifyLivePlaying = false;  // latest successful poll, even before screen commit
 // Live-lyric display tracker. lyrShownIdx: -3 = band blank, -4 = instrumental note,
 // >=-1 = the line index currently on the glass. (Kept at file scope so commitTrack
 // can reset it in lock-step with lyricsOnNewTrack.)
@@ -69,6 +73,10 @@ static long     progressAnchorMs = 0;
 static uint32_t progressAnchorAt = 0;
 
 // ------------------------------------------------------------ helpers
+static bool migrationSeedReady = false;
+
+bool installDefaultsReady() { return migrationSeedReady; }
+
 static bool timeSynced() { return time(nullptr) > 1600000000; }
 
 static bool isNightNow() {
@@ -98,44 +106,46 @@ static bool bgFitsVerse(const Verse& v, int bg) {
   return renderVerseFits(v.text, v.ref, b.zw - 12, b.zh);
 }
 
-static int firstFittingBg(const Verse& v, bool night, const String& theme,
-                          bool requireTheme) {
-  int best = -1;
-  long bestCap = -1;
-  for (int i = 0; i < bgsCount(); i++) {
-    const BgInfo& b = bgsGet(i);
-    if (b.special) continue;
-    if (b.night != night) continue;
-    if (requireTheme && b.theme != theme) continue;
-    if (!bgFitsVerse(v, i)) continue;
-    long cap = (long)b.zw * b.zh;
-    if (cap > bestCap) { bestCap = cap; best = i; }
-  }
-  return best;
-}
-
-static int pickBgFor(const Verse& v, bool night, const String& theme = "") {
-  // a themed verse (e.g. "water") first tries a matching scene that fits, so the
-  // wave verses land on the wave scenes; otherwise the normal rotation runs.
-  if (theme.length()) {
-    for (int tries = 0; tries < 10; tries++) {
-      int bg = bgsPickThemed(theme.c_str(), night);
-      if (bg < 0) break;
-      if (bgFitsVerse(v, bg)) return bg;
+static int pickBgFor(const Verse& verse, bool night, const String& theme = "") {
+  // Rank usable scenes by the font they can actually show. Theme breaks a
+  // tie, so a short water verse stays on a lake without shrinking long text.
+  struct Fit { int16_t w, h, size; };
+  Fit layouts[64];
+  int used = 0;
+  int bestRank = 0, best = -1, ties = 0;
+  for (int i = 0; i < bgsCount(); ++i) {
+    const auto& bg = bgsGet(i);
+    if (bg.special || bg.night != night) continue;
+    const int width = bg.zw - 12;
+    int fit = -1;
+    for (int j = 0; j < used; ++j)
+      if (layouts[j].w == width && layouts[j].h == bg.zh) {
+        fit = layouts[j].size;
+        break;
+      }
+    if (fit < 0) {
+      fit = renderVerseTypeSize(verse.text, verse.ref, width, bg.zh);
+      if (used < int(sizeof layouts / sizeof layouts[0]))
+        layouts[used++] = {int16_t(width), bg.zh, int16_t(fit)};
     }
-    int fit = firstFittingBg(v, night, theme, true);
-    if (fit >= 0) return fit;
+    if (!fit) continue;
+    const bool matches = theme.length() && bg.theme == theme;
+    const int rank = fit * 4 + (matches ? 2 : 0) + (bgsWasRecent(i) ? 0 : 1);
+    if (rank < bestRank) continue;
+    if (rank > bestRank) {
+      bestRank = rank;
+      ties = 0;
+    }
+    // Avoid an immediate repeat when the pool has more than one match.
+    if (i == app.bgId && ties > 0) continue;
+    if (++ties == 1 || best == app.bgId || random(ties) == 0) best = i;
   }
-  for (int tries = 0; tries < 24; tries++) {
-    int bg = bgsPickRandom(night);
-    if (bgFitsVerse(v, bg)) return bg;
+  if (best >= 0) {
+    bgsRemember(best);
+    return best;
   }
-  int fit = firstFittingBg(v, night, "", false);
-  if (fit >= 0) return fit;
-  // Last-resort cross-polarity fallback: should never fire for the bundled data
-  // because audit_backgrounds.py proves both day and night pools have a fit.
-  for (int i = 0; i < bgsCount(); i++)
-    if (!bgsGet(i).special && bgFitsVerse(v, i)) return i;
+  for (int i = 0; i < bgsCount(); ++i)
+    if (!bgsGet(i).special && bgFitsVerse(verse, i)) return i;
   return bgsPickRandom(night);
 }
 
@@ -217,6 +227,7 @@ static void pushSpotifyProgressTick() {
   String nextElapsed = spotifyElapsedTimeText();
   bool barChanged = (shownBarFillW < 0 || nextFillW != shownBarFillW);
   bool barShrank = (shownBarFillW >= 0 && nextFillW < shownBarFillW);
+  bool hardClean = (shownBarFillW < 0 || barShrank);
   bool elapsedChanged = (nextElapsed != shownElapsedText);
   EpdCleanRect cleanRects[3];
   int cleanCount = 0;
@@ -245,10 +256,15 @@ static void pushSpotifyProgressTick() {
   }
 
   if (barChanged || elapsedChanged) {
-    epdPushRegionMaskedClean(NP_BAR_STRIP_X, NP_BAR_STRIP_Y,
-                             NP_BAR_STRIP_W, NP_BAR_STRIP_H,
-                             cleanRects, cleanCount,
-                             shownProgressStrip);
+    if (hardClean) {
+      epdPushRegionMaskedClean(NP_BAR_STRIP_X, NP_BAR_STRIP_Y,
+                               NP_BAR_STRIP_W, NP_BAR_STRIP_H,
+                               cleanRects, cleanCount,
+                               shownProgressStrip);
+    } else {
+      epdPushRegionDiff(NP_BAR_STRIP_X, NP_BAR_STRIP_Y,
+                        NP_BAR_STRIP_W, NP_BAR_STRIP_H);
+    }
     rememberProgressShown();
     lastCleanStripPush = millis();
   }
@@ -262,48 +278,64 @@ static void pushSpotifyLyricStrip() {
   lastCleanStripPush = lastLyricPush = now;
 }
 
-static bool lyricChangeWantedNow() {
-  if (!settings.lyricsOn || app.mode != MODE_SPOTIFY) return false;
-
-  int st = lyricsState();
-  if (st != lyrShownState) {
-    if (st == LX_READY) return app.trackPlaying;
-    if (st == LX_INSTRUMENTAL) return true;
-    return lyrShownIdx >= 0 || lyrShownState == LX_INSTRUMENTAL;
-  }
-
-  if (st != LX_READY || !app.trackPlaying) return false;
-
-  long pos = liveProgressMs() + settings.lyricLeadMs;
-  if (pos < 0) pos = 0;
-  int idx = lyricsActiveIndex((uint32_t)pos);
-  int want = (idx < 0) ? -3 : idx;
-  return want != lyrShownIdx;
+static bool cleanStripReady(uint32_t now) {
+  return lastCleanStripPush == 0 ||
+         now - lastCleanStripPush >= LYRIC_MIN_GAP_MS;
 }
 
-static bool lyricUpdatePendingNow() {
-  if (lastCleanStripPush != 0 &&
-      millis() - lastCleanStripPush < LYRIC_MIN_GAP_MS) return false;
-  if (millis() - lastLyricPush < LYRIC_MIN_GAP_MS) return false;
-  return lyricChangeWantedNow();
+static uint32_t progressIntervalMs() {
+  if (settings.progressS == 0) return 0;
+  uint16_t everyS = settings.progressS < MIN_PROGRESS_S
+                      ? MIN_PROGRESS_S : settings.progressS;
+  return (uint32_t)everyS * 1000UL;
 }
 
-static bool lyricUpdateNearNow() {
-  if (lastLyricPush != 0 &&
-      millis() - lastLyricPush < PROGRESS_LYRIC_GUARD_MS) return true;
-  if (lyricChangeWantedNow()) return true;
-  if (!settings.lyricsOn || app.mode != MODE_SPOTIFY || !app.trackPlaying) return false;
-  if (lyricsState() != LX_READY) return false;
+static bool progressScreenActive() {
+  return app.mode == MODE_SPOTIFY &&
+         app.trackPlaying &&
+         committedTrack.length() &&
+         app.trackId == committedTrack;
+}
 
-  long pos = liveProgressMs() + settings.lyricLeadMs;
-  if (pos < 0) pos = 0;
-  int idx = lyricsActiveIndex((uint32_t)pos);
-  int next = idx + 1;
-  if (next < 0) next = 0;
-  if (next >= lyricsCount()) return false;
+static bool musicPlaybackActive() {
+  return spotifyLivePlaying || app.trackPlaying || pendingTrack.length();
+}
 
-  long until = (long)lyricsLineTimeMs(next) - pos;
-  return until >= 0 && until <= PROGRESS_LYRIC_GUARD_MS;
+static void rememberSpotifyDevice(const Track& t) {
+  app.trackDeviceName = t.deviceName;
+  app.trackDeviceType = t.deviceType;
+  app.trackDeviceActive = t.deviceActive;
+  app.trackDeviceVolume = t.deviceVolume;
+  app.trackShuffle = t.shuffle;
+}
+
+void spotifyUiReset() {
+  committedTrack = "";
+  pendingTrack = "";
+  pendingSince = 0;
+  spotifyLivePlaying = false;
+  app.trackPlaying = false;
+  app.trackId = "";
+  app.trackTitle = "";
+  app.trackArtist = "";
+  app.trackAlbum = "";
+  app.trackDeviceName = "";
+  app.trackDeviceType = "";
+  app.trackDeviceActive = false;
+  app.trackDeviceVolume = -1;
+  app.trackShuffle = false;
+  app.trackProgress = 0;
+  app.trackDuration = 1;
+  progressAnchorMs = 0;
+  progressAnchorAt = millis();
+  shownBarFillW = -1;
+  shownElapsedText = "";
+  lyrShownState = LX_NONE;
+  lyrShownIdx = -3;
+  renderSetLyric("", false);
+  lyricsClear();
+  if (app.mode == MODE_SPOTIFY) backToIdleScreen();
+  nextPollAt = millis() + 50;
 }
 
 static void commitTrack(const Track& t) {
@@ -315,6 +347,7 @@ static void commitTrack(const Track& t) {
   app.trackPlaying = t.playing;
   app.trackProgress = t.progress;
   app.trackDuration = t.duration;
+  rememberSpotifyDevice(t);
   progressAnchorMs = t.progress;
   progressAnchorAt = millis();
   artValid = t.artUrl.length() ? spotifyFetchArt(t.artUrl) : false;
@@ -337,80 +370,109 @@ static void commitTrack(const Track& t) {
 }
 
 static void spotifyTick() {
+  if (!settings.spotifyOn) {
+    if (app.mode == MODE_SPOTIFY || committedTrack.length() ||
+        pendingTrack.length() || app.trackPlaying || spotifyLivePlaying) {
+      spotifyUiReset();
+    }
+    nextPollAt = millis() + POLL_IDLE_MS;
+    return;
+  }
+
   if ((int32_t)(millis() - nextPollAt) < 0) return;
 
+  uint32_t pollStartedAt = millis();
+  long predictedAtPollStart = liveProgressMs();
+  bool wasPlaying = app.trackPlaying;
   Track t;
   int r = spotifyPoll(t);
+  uint32_t pollFinishedAt = millis();
   bool active = false;
   bool debouncingNew = false;   // waiting on the stability debounce to show a song
 
   if (r == SP_OK) {
-    long predictedBeforePoll = liveProgressMs();
-    bool sameKnownTrack = app.trackId.length() && t.id == app.trackId;
-    app.trackDuration = t.duration;
-    app.trackPlaying = t.playing;
-    // keep app fields fresh for the phone even before anything is drawn
-    app.trackId = t.id;
-    app.trackTitle = t.title;
-    app.trackArtist = t.artist;
-    app.trackAlbum = t.album;
-
-    if (t.playing && sameKnownTrack) {
-      long delta = t.progress - predictedBeforePoll;
-      progressAnchorMs = (delta > PROGRESS_JITTER_MS || delta < -PROGRESS_JITTER_MS)
-                           ? t.progress : predictedBeforePoll;
-    } else {
-      progressAnchorMs = t.progress;
-    }
-    progressAnchorAt = millis();
-    app.trackProgress = progressAnchorMs;
+    long predictedAtPollFinish = liveProgressMs();
+    bool sameCommittedTrack = committedTrack.length() && t.id == committedTrack;
+    bool showingThis = app.mode == MODE_SPOTIFY && sameCommittedTrack;
+    spotifyLivePlaying = t.playing;
+    rememberSpotifyDevice(t);
 
     if (t.playing) {
       app.lastMusicActive = millis();
       active = true;
     }
 
-    bool showingThis = (app.mode == MODE_SPOTIFY && t.id == committedTrack);
+    if (sameCommittedTrack) {
+      pendingTrack = "";
+      app.trackId = t.id;
+      app.trackTitle = t.title;
+      app.trackArtist = t.artist;
+      app.trackAlbum = t.album;
+      app.trackDuration = t.duration;
+      app.trackPlaying = t.playing;
 
-    if (showingThis) {
-      // Same song already on the panel. Every timer/icon update is a full
-      // refresh for play/pause, while the timer/bar below use the same clean
-      // white->content strip repaint as lyrics: crisp changed pixels without a
-      // full-screen flash. The elapsed time is interpolated locally, so it stays
-      // correct between Spotify polls.
-      if (t.playing != prevPlaying) {                 // play <-> pause
+      if (t.playing && wasPlaying) {
+        // Spotify's progress sample can be taken any time during the blocking
+        // HTTP request. Treat anything inside that request window (+ jitter) as
+        // ordinary network latency and keep our local interpolation continuous;
+        // only values outside the window are real seeks.
+        uint32_t pollElapsed = pollFinishedAt - pollStartedAt;
+        long expectedMin = predictedAtPollStart - PROGRESS_JITTER_MS;
+        long expectedMax = predictedAtPollStart + (long)pollElapsed + PROGRESS_JITTER_MS;
+        progressAnchorMs = (t.progress < expectedMin || t.progress > expectedMax)
+                             ? t.progress : predictedAtPollFinish;
+      } else {
+        progressAnchorMs = t.progress;
+      }
+      progressAnchorAt = pollFinishedAt;
+      app.trackProgress = progressAnchorMs;
+
+      // Same song already on the panel. Polls only correct the interpolation
+      // anchor and catch play/pause; progressTick owns the visible timer cadence
+      // so dense lyric changes cannot starve it between Spotify polls.
+      if (showingThis && t.playing != prevPlaying) {  // play <-> pause
         prevPlaying = t.playing;
         drawSpotify();
         epdPush(PUSH_FULL);
         lastCleanStripPush = lastBarPush = millis();
-      } else if (t.playing && settings.progressS > 0) {
-        uint16_t everyS = settings.progressS < MIN_PROGRESS_S
-                            ? MIN_PROGRESS_S : settings.progressS;
-        bool stripReady = (lastCleanStripPush == 0 ||
-                           millis() - lastCleanStripPush >= LYRIC_MIN_GAP_MS);
-        if (millis() - lastBarPush >= everyS * 1000UL &&
-            stripReady && !lyricUpdateNearNow()) {
-          pushSpotifyProgressTick();
-        }
       }
-    } else if (t.playing && !app.note.active) {
-      // Music is playing but the panel is on a verse (or a different song).
-      // Music has priority, so bring Now Playing (back) up. A note keeps
-      // priority until it ends. The debounce lets a skip-storm settle to one
-      // refresh of the song she lands on; debouncingNew re-polls the moment the
-      // debounce clears so a newly-started song appears promptly.
-      if (t.id != pendingTrack) {
-        pendingTrack = t.id;
-        pendingSince = millis();
-        pendingInfo = t;
-        debouncingNew = true;
-      } else if (millis() - pendingSince >= TRACK_STABLE_MS) {
-        commitTrack(t);
-      } else {
-        debouncingNew = true;
+    } else {
+      // A different song has been observed but has not survived the skip
+      // debounce yet. Do not write it into app.track*, because those fields are
+      // the committed screen model; mixing pending metadata with old lyrics/art
+      // is what produced mismatched songs and lyric backtracking.
+      if (app.mode == MODE_SPOTIFY && committedTrack.length()) {
+        app.trackPlaying = false;       // freeze old lyric/progress ticks
+        app.trackProgress = progressAnchorMs;
+      }
+      if (!t.playing) {
+        pendingTrack = "";
+      } else if (!app.note.active) {
+        // Music is playing but the panel is on a verse (or a different song).
+        // Music has priority, so bring Now Playing (back) up. A note keeps
+        // priority until it ends. The debounce lets a skip-storm settle to one
+        // refresh of the song she lands on; debouncingNew re-polls the moment
+        // the debounce clears so a newly-started song appears promptly.
+        if (t.id != pendingTrack) {
+          pendingTrack = t.id;
+          pendingSince = millis();
+          pendingInfo = t;
+          debouncingNew = true;
+        } else if (millis() - pendingSince >= TRACK_STABLE_MS) {
+          commitTrack(t);
+        } else {
+          debouncingNew = true;
+        }
       }
     }
   } else if (r == SP_IDLE) {
+    spotifyLivePlaying = false;
+    pendingTrack = "";
+    app.trackDeviceName = "";
+    app.trackDeviceType = "";
+    app.trackDeviceActive = false;
+    app.trackDeviceVolume = -1;
+    app.trackShuffle = false;
     app.trackPlaying = false;
   }
 
@@ -440,14 +502,14 @@ static void spotifyTick() {
 // Advances the on-screen lyric line in time with the song. First runs any due
 // LrcLib fetch (off the commit's refresh path). Then, while a song with synced
 // lyrics is on the panel, repaints the lyric band whenever the active line
-// changes — a crisp white->content clean confined to that band, so there is no
-// full-screen flash. The active line is recomputed from liveProgressMs() each
-// tick, so pause freezes it, a seek jumps straight to the right line, and if
-// clean-refreshes fall behind fast lines it always converges on the current one.
+// changes with a clean repaint confined to that band. The panel is not powered
+// down after each lyric partial, so the bottom strip does not pulse with lyrics.
+// The active line is recomputed from liveProgressMs() each tick, so pause
+// freezes it, a seek jumps straight to the right line, and if partials fall
+// behind fast lines it always converges on the current one.
 static void lyricsTick() {
-  bool stripReady = (lastCleanStripPush == 0 ||
-                     millis() - lastCleanStripPush >= LYRIC_MIN_GAP_MS);
   if (!settings.lyricsOn) {
+    bool stripReady = cleanStripReady(millis());
     if (app.mode == MODE_SPOTIFY &&
         (lyrShownIdx >= 0 || lyrShownState == LX_INSTRUMENTAL) && stripReady) {
       renderSetLyric("", false);
@@ -463,6 +525,8 @@ static void lyricsTick() {
   if (app.mode != MODE_SPOTIFY) { lyrShownState = LX_NONE; lyrShownIdx = -3; return; }
 
   int st = lyricsState();
+  uint32_t now = millis();
+  bool stripReady = cleanStripReady(now);
 
   // Fetch result just changed -> settle the band once for the new state.
   if (st != lyrShownState) {
@@ -505,6 +569,49 @@ static void lyricsTick() {
   }
 }
 
+// True when a lyric line change is happening or about to happen. progressTick
+// uses this only as a *preference* so a scheduled timer update can step out of the
+// lyric transition; it is honored for at most PROGRESS_MAX_DEFER_MS (below), so it
+// can never gate the timer indefinitely the way the old hard guard did.
+static bool lyricChangeImminent(uint32_t now) {
+  if (lastLyricPush != 0 && now - lastLyricPush < PROGRESS_LYRIC_GUARD_MS)
+    return true;                                   // a line just changed on the glass
+  if (!settings.lyricsOn || app.mode != MODE_SPOTIFY || !app.trackPlaying)
+    return false;
+  if (lyricsState() != LX_READY) return false;
+  long pos = liveProgressMs() + settings.lyricLeadMs;
+  if (pos < 0) pos = 0;
+  int idx = lyricsActiveIndex((uint32_t)pos);
+  int want = (idx < 0) ? -3 : idx;
+  if (want != lyrShownIdx) return true;            // a line change is pending right now
+  int next = idx + 1;
+  if (next < 0 || next >= lyricsCount()) return false;
+  long until = (long)lyricsLineTimeMs(next) - pos;
+  return until >= 0 && until <= PROGRESS_LYRIC_GUARD_MS;   // next change is imminent
+}
+
+// The timer/bar owns its own cadence, independent of lyric density: due every
+// progressS (>= MIN_PROGRESS_S), measured from the last push. When due it prefers
+// a lyric-quiet gap so its update never coincides with a lyric line change -- but
+// it yields for at most PROGRESS_MAX_DEFER_MS, after which it refreshes regardless.
+// That upper bound is exactly what kills the old "glitch forward": the fill can
+// never sit frozen through a long dense-lyric run and then leap ahead; worst case
+// it advances one interval plus the small guard. The drawn position is
+// liveProgressMs() sampled at the fire instant, so it is always the true elapsed
+// time, never a stale or future value. A due tick preempts a pending lyric at most
+// once per interval (only after the full defer window), so lyrics never starve.
+static void progressTick() {
+  uint32_t now = millis();
+  uint32_t interval = progressIntervalMs();
+  if (interval == 0 || !progressScreenActive()) return;
+  int32_t overdue = (int32_t)(now - (lastBarPush + interval));
+  if (overdue < 0) return;                         // not due yet
+  if (!cleanStripReady(now)) return;               // panel just cleaned a strip; wait out the gap
+  if ((uint32_t)overdue < PROGRESS_MAX_DEFER_MS && lyricChangeImminent(now))
+    return;                                        // step aside for the lyric (bounded)
+  pushSpotifyProgressTick();
+}
+
 // ------------------------------------------------------------ ticks
 static void verseTick() {
   if (app.mode != MODE_VERSE || app.quiet || !assetsOk) return;
@@ -517,7 +624,7 @@ static void noteTick() {
   if ((int32_t)(millis() - app.note.until) >= 0) {
     app.note.active = false;
     if (app.mode == MODE_NOTE) {
-      if (app.trackPlaying) {          // music is on: let Now Playing retake
+      if (musicPlaybackActive()) {     // music is on: let Now Playing retake
         committedTrack = "";
         pendingTrack = "";
       } else {
@@ -597,7 +704,7 @@ static void processPending() {
     if (app.note.active) {
       app.note.active = false;
       if (app.mode == MODE_NOTE) {
-        if (app.trackPlaying) {        // music is on: let Now Playing retake
+        if (musicPlaybackActive()) {   // music is on: let Now Playing retake
           committedTrack = "";
           pendingTrack = "";
         } else {
@@ -614,7 +721,7 @@ static void processPending() {
     // Music has priority: while a song is playing, Now Playing stays and the
     // verse pick is ignored (it takes effect once music is paused/stopped), so
     // the frame can never get stuck off Now Playing during a song.
-    if (!app.trackPlaying) {
+    if (!musicPlaybackActive()) {
       app.note.active = false;   // an explicit verse pick dismisses any lingering
                                  // note, so it can't resurrect via backToIdleScreen
       if (id == -1) showRandomVerse(cat);
@@ -624,7 +731,7 @@ static void processPending() {
   if (p.showBgId >= 0) {
     int bg = p.showBgId;
     p.showBgId = -1;
-    if (!app.trackPlaying &&           // (ignored while music is playing)
+    if (!musicPlaybackActive() &&      // (ignored while music is playing)
         (app.mode == MODE_VERSE || app.mode == MODE_NOTE) &&
         app.verseId >= 0 && bg < bgsCount()) {
       app.note.active = false; // a new-scene pick also drops the note
@@ -689,11 +796,56 @@ static void wifiTick() {
   wasConnected = up;
 }
 
+static bool automaticUpdates = false;
+
+bool updateAutoEnabled() { return automaticUpdates; }
+
+bool saveUpdateAuto(bool enabled) {
+  if (enabled && !otaConfigured()) return false;
+  Preferences prefs;
+  if (!prefs.begin("gf_maint", false)) return false;
+  const bool ok = prefs.putBool("automatic", enabled) != 0;
+  if (ok) automaticUpdates = enabled;
+  return ok;
+}
+
+static void updateTick() {
+  const auto phase = otaStatus().phase;
+  if (phase == OtaPhase::Trial) {
+    // Panel activity is a software signal. Physical legibility and refresh
+    // behavior are verified separately on the target panel before release.
+    static uint32_t healthySince = 0;
+    const bool healthy = migrationSeedReady && assetsOk && canvas.getBuffer() &&
+        epdRefreshCount() >= 3 && WiFi.status() == WL_CONNECTED && timeSynced() &&
+        remoteNotesHealthy() &&
+        (!settings.spotifyOn || !spotifyConfigured() || spotifyLinkState() == SP_LINK_OK);
+    if (!healthy) healthySince = 0;
+    else if (!healthySince) healthySince = millis();
+    else if (millis() - healthySince >= 15000) otaAcceptTrial();
+    return;
+  }
+  if (!automaticUpdates || !otaConfigured() || !timeSynced() ||
+      WiFi.status() != WL_CONNECTED) return;
+  const bool canRestart = app.mode == MODE_VERSE && !app.quiet && !app.note.active &&
+                          !app.pending.newNote && !app.trackPlaying;
+  if (phase == OtaPhase::Staged) {
+    if (canRestart) otaActivate();
+    return;
+  }
+  static uint32_t nextCheck = 60000;
+  if (canRestart && (int32_t)(millis() - nextCheck) >= 0 && otaStart())
+    nextCheck = millis() + 6UL * 60 * 60 * 1000;
+}
+
 // ------------------------------------------------------------ setup/loop
 void setup() {
   Serial.begin(115200);
   delay(200);
   randomSeed(esp_random());
+  otaBootCheck();
+  Preferences maintenance;
+  if (maintenance.begin("gf_maint", true)) automaticUpdates = maintenance.getBool("automatic", false);
+  maintenance.end();
 
   epdInit();
   renderInit();
@@ -712,6 +864,8 @@ void setup() {
     mounted = LittleFS.begin(false, "/littlefs", 10, "ffat");
   }
   if (!mounted) Serial.println("LittleFS mount failed (data left intact)");
+  migrationSeedReady = persistPrivateConfig();
+  Serial.println(migrationSeedReady ? "Migration defaults ready" : "Could not persist migration defaults");
   settings.load();
   bool v = versesBegin();
   bool b = bgsBegin();
@@ -757,6 +911,7 @@ void loop() {
   processPending();
   remoteNotesTick();
   spotifyTick();
+  progressTick();
   lyricsTick();
   verseTick();
   noteTick();
@@ -765,5 +920,7 @@ void loop() {
   quietTick();
   wifiTick();
   healthTick();
+  updateTick();
+  epdPowerTick();
   delay(2);
 }

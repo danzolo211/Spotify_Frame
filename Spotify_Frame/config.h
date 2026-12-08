@@ -31,13 +31,14 @@ static const SpecialDate SPECIAL_DATES[] = {
 // ---------- behavior defaults (all changeable live in the app) ----------
 #define DEF_VERSE_MIN    20   // minutes between verses
 #define DEF_IDLE_MIN     3    // minutes of Spotify silence before verses return
+#define DEF_SPOTIFY_ON   true // follow Spotify when the linked account is playing
 #define DEF_PROGRESS_S   10   // Now-Playing timer update seconds (0 = frozen).
                               // The elapsed time is interpolated locally between
                               // Spotify polls, so it stays truthful even though
-                              // the panel only repaints this often. Each update
-                              // cleans and repaints only the bottom strip through
-                              // white: crisp digits/bar, no full-screen flash.
-                              // Cadence is floored to 10s to keep blinking gentle.
+                              // the panel only repaints this often. Ordinary
+                              // timer/bar updates are no-blank differential
+                              // partials.
+                              // Cadence is floored to 10s to keep movement gentle.
 #define MIN_PROGRESS_S   10
 #define DEF_QUIET_START  23   // hour the screen goes still for the night
 #define DEF_QUIET_END    7
@@ -46,6 +47,11 @@ static const SpecialDate SPECIAL_DATES[] = {
 #define PARTIALS_BEFORE_FULL  30     // fast refreshes before a deep clean
 #define FULL_EVERY_MS         1800000UL // ...or at most every 30 minutes
 #define MIN_REFRESH_GAP_MS    3000   // never refresh faster than this
+#define EPD_PARTIAL_POWER_HOLD_MS 15000UL
+                                     // keep panel drive rails up across active
+                                     // lyric/progress partials; powering down
+                                     // after every tiny strip update can make
+                                     // unrelated glass visibly pulse
 #define TRACK_STABLE_MS       2500   // song must survive this long to be drawn
                                      // (skip-storms never touch the panel)
 
@@ -57,14 +63,10 @@ static const SpecialDate SPECIAL_DATES[] = {
 
 // ---------- live synced lyrics (LrcLib) ----------
 // A single current line, centered under the album art, advanced in time with the
-// song. Each line change repaints ONLY the lyric strip through white (a clean
-// white->text transition = full-refresh crispness, no ghosting). Timer-only
-// ticks repaint one bottom progress window, but only the small elapsed-time box
-// and the moving fill edge are cleaned through white. The rest of the progress
-// UI is preserved from the canvas through both phases, avoiding the skinny-fill
-// artifact of a tiny plain partial while still avoiding a full bottom-strip blink.
-// See lyrics.cpp and epdPushLyric() in epaper.cpp for why the clean path is
-// mandatory on this panel.
+// song. Lyric changes clean only this lyric band through white so old glyphs
+// cannot remain. Ordinary timer ticks use a no-blank differential partial, and
+// no partial powers the panel down immediately, so lyric refreshes cannot make
+// the timestamp/progress strip disappear.
 #define LYRIC_BAND_X    0
 #define LYRIC_BAND_Y    199
 #define LYRIC_BAND_W    400
@@ -86,7 +88,14 @@ static const SpecialDate SPECIAL_DATES[] = {
 #define NP_FILL_MAX_W   360
 #define NP_FILL_H       8
 #define NP_FILL_EDGE_OVERLAP 8
-#define PROGRESS_LYRIC_GUARD_MS 1800  // keep timer ticks away from lyric line changes
+// The Now-Playing timer/bar refreshes on its own cadence (progressS, floored to
+// MIN_PROGRESS_S), fully independent of lyric density. To keep that scheduled
+// update from ever landing on a lyric line change, a due tick yields while a lyric
+// change is within this guard window -- but never longer than PROGRESS_MAX_DEFER_MS,
+// so the timer can never starve during a dense lyric run and then jump the fill
+// forward when the lyrics thin out. See progressTick() in Spotify_Frame.ino.
+#define PROGRESS_LYRIC_GUARD_MS 700      // keep timer updates this far from a lyric change
+#define PROGRESS_MAX_DEFER_MS   2000     // ...but defer a due tick at most this long
 
 #define LYRIC_MIN_GAP_MS        900      // min ms between clean strip repaints
 #define LYRIC_FETCH_TIMEOUT_MS  8000     // body-read cap (matches the Spotify client;

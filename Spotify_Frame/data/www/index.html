@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#2b2620">
+<meta name="theme-color" content="#f3efe7">
 <!-- Fonts are intentionally SYSTEM fonts (no Google Fonts link): the frame's
      network often has no internet, and a failed web-font load used to drop the
      app into an ugly fallback. System serif/script stacks look elegant and
@@ -48,7 +48,7 @@ h2{font-size:15px;letter-spacing:.18em;text-transform:uppercase;
 .btn.small{padding:7px 13px;font-size:15px;border-radius:9px}
 .verse-big{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;
   font-style:italic;font-size:21px;line-height:1.45;text-align:center;
-  margin:6px 4px}
+  margin:6px 4px;overflow-wrap:anywhere}
 .ref{color:var(--gold);text-align:center;font-style:italic;margin-bottom:6px}
 .rowline{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .vitem{padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -99,10 +99,10 @@ nav button.on{color:var(--ink);font-weight:700}
 .kv:last-child{border-bottom:0}.kv b{font-weight:600}
 .modal{position:fixed;inset:0;background:rgba(40,34,26,.45);display:none;
   align-items:flex-end;justify-content:center;z-index:50}
-.modal.on{display:flex}
+dialog::backdrop{background:rgba(40,34,26,.45)}
 .sheet{background:var(--paper);width:100%;max-width:560px;
   border-radius:20px 20px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));
-  max-height:80vh;overflow:auto}
+  max-height:80vh;overflow:auto;border:1px solid var(--line);color:var(--ink)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);
   bottom:calc(90px + env(safe-area-inset-bottom));background:var(--ink);
   color:var(--paper);padding:10px 22px;border-radius:999px;font-size:16px;
@@ -118,37 +118,156 @@ nav button.on{color:var(--ink);font-weight:700}
 .times{display:flex;justify-content:space-between;color:var(--soft);font-size:14px}
 .muted{color:var(--soft);font-size:15px}
 details{margin-top:10px}summary{cursor:pointer;color:var(--soft)}
+
+:root{
+  --paper:#f3efe7;--paper2:#fffdf8;--ink:#24251f;--soft:#615e54;
+  --line:#d8d0c0;--gold:#795e39;--accent:#7c3935;--green:#3d5142;
+  --sans:system-ui,-apple-system,"Segoe UI",sans-serif;--serif:Georgia,"Times New Roman",serif;
+}
+body{font:16px/1.5 var(--sans)}
+header{max-width:1200px;margin:auto;align-items:center;min-height:72px;gap:16px}
+header .brand{font:600 28px/1 var(--serif);letter-spacing:-.045em}
+header .clock{font:12px/1.4 var(--sans);text-align:right}
+main{max-width:620px}
+h1{font:400 clamp(2rem,5vw,3.35rem)/1.02 var(--serif);letter-spacing:-.055em;margin:0 0 20px}
+h2{letter-spacing:0;text-transform:none;font:400 23px/1.15 var(--serif);color:var(--ink)}
+.card{padding:clamp(15px,2.5vw,24px);border-radius:14px;box-shadow:none;margin-bottom:0;min-width:0}
+.page.on{display:grid;gap:16px}
+.page-title{grid-column:1/-1}
+.page-title p{margin:6px 0 0;color:var(--soft)}
+.page-title h1{margin-bottom:0}
+.mirror{display:block}
+.frame-shell{padding:clamp(8px,1.7vw,17px);border:1px solid #c9b69b;border-radius:13px;background:#dfd0ba}
+.frame-shell .mirror{border:0;border-radius:5px}
+.frame-shell.canvas-empty{background:linear-gradient(120deg,#ddd1bf,#e7dfd0)}
+.canvas-empty canvas{visibility:hidden}
+.canvas-empty{aspect-ratio:4/3}
+.frame-shell.canvas-empty canvas{height:0}
+.card-head{display:flex;align-items:baseline;gap:8px 12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}
+.card-head h2{margin:0}
+.mode-tag{background:#e9eee6;color:#354738;letter-spacing:0;text-transform:none;font-size:12px;padding:4px 9px}
+.mode-tag[data-stale]{background:#f5eadd;color:#674927}
+#frameCaption,.field-hint{margin:10px 0 0;color:var(--soft);font-size:13px}
+#nowVerse{text-align:left}
+.verse-big{font-size:clamp(19px,2.8vw,24px)}
+.ref{color:var(--gold)}
+.btn,.btn.small,.chip,nav button,summary{min-height:44px}
+.btn,.btn.small{font:600 14px/1.25 var(--sans);background:var(--green);margin:0;border-radius:8px}
+.btn.ghost:hover,.chip:hover{background:#eee9dd}
+.btn:not(.ghost):hover{background:#293c31}
+.btn:disabled,button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #5c704b;outline-offset:3px}
+.actions,.field-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.field-row{align-items:start}
+.field-row>*{flex:1 1 132px;min-width:0}
+input,select,textarea{font:16px/1.4 var(--sans);border-radius:8px;min-height:44px}
+label{font-size:13px;letter-spacing:0;font-weight:600}
+label.check{min-height:44px;font-size:15px}
+label.check input{min-height:0;width:20px;height:20px;accent-color:var(--green)}
+textarea{min-height:128px}
+.chip{font:500 13px/1.2 var(--sans);padding:8px 11px;margin:0 4px 5px 0}
+.chip.on{background:var(--green);border-color:var(--green)}
+summary{display:list-item;padding:11px 0;font-weight:600}
+nav{z-index:5}
+nav button{padding:8px 2px;font:600 11px/1.25 var(--sans);letter-spacing:0}
+nav button .ic{font:400 19px/1.1 var(--sans)}
+nav button.on{color:var(--green);background:#e9eee6}
+nav button:focus-visible{outline-offset:-4px}
+.track-t,.track-a{text-align:left;overflow-wrap:anywhere}
+.track-t{font:400 26px/1.16 var(--serif);margin:0}
+.track-a,#tDevice{font-size:14px}
+.track-a{margin:5px 0 8px}
+#tDevice{margin:0;color:var(--soft);overflow-wrap:anywhere}
+.bar{margin:12px 0 6px;height:6px;border:0;background:#e9e3d7}
+.bar i{background:var(--green)}
+.times{font:12px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+.kv{gap:14px;overflow-wrap:anywhere;font-size:14px}.kv b{text-align:right}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid .cell{border:0;padding:0;background:transparent;min-width:0;color:inherit;font:inherit}
+.grid .nm{white-space:normal;overflow-wrap:anywhere;font-size:13px}
+.vitem .verse-open{color:inherit;text-align:left;background:none;border:0;font:inherit;padding:5px 0;cursor:pointer;flex:1;min-width:0;overflow-wrap:anywhere}
+.heart{flex:0 0 44px;width:44px;height:44px}
+.history-list{padding:0;list-style:none;margin:0}
+.history-list li{padding:12px 0;border-top:1px solid var(--line)}
+.history-list p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px}
+.note-result{min-height:1.5em;margin:10px 0 0;font-size:14px}
+.note-result[data-error]{color:var(--accent)}
+.note-count{float:right;font-weight:400;font-variant-numeric:tabular-nums}
+.note-preview{align-self:start}
+progress{width:100%;accent-color:var(--green)}
+#toast{border-radius:10px;width:max-content;max-width:calc(100vw - 32px);font-size:14px}
+[hidden]{display:none!important}
+@media(min-width:740px){
+  body{padding-bottom:32px}
+  header{padding-inline:26px;border-bottom:1px solid var(--line)}
+  main{max-width:1200px;padding:26px;margin:0 auto}
+  nav{position:static;max-width:1148px;margin:12px auto 0;padding:0 26px;gap:5px;border:0;background:transparent;justify-content:flex-start}
+  nav button{flex:0 1 auto;display:flex;align-items:center;gap:8px;border-radius:8px;padding:8px 16px;font-size:14px}
+  nav button .ic{margin:0}
+  #pg-now,#pg-notes,#pg-settings{grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);align-items:start}
+  #pg-now .frame-card,#pg-notes .compose-card,#pg-settings .rhythm-card{grid-row:2/span 2}
+  #pg-now #nowTrack,#pg-now #nowVerse,#pg-notes .note-preview,#pg-notes .note-history{grid-column:2}
+  #pg-verses{max-width:820px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #toast{bottom:24px}
+}
+@media(min-width:1100px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:739px){main{padding-top:12px}.sheet{max-height:82dvh}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+.saved-note-preview{display:block;width:min(100%,240px);height:auto;margin:8px 0;border:1px solid var(--line,#d8d0c4);image-rendering:pixelated}
+input[type="range"]{accent-color:var(--green)}
+.note-emoji{margin:10px 0}
+.note-emoji .actions{margin-top:8px}
+.note-emoji .btn{min-width:44px;padding-inline:10px}
+@media(max-width:490px){.frame-shell canvas{image-rendering:auto}}
 </style>
 </head>
 <body>
 <header>
   <div class="brand">GraceFrame</div>
-  <div class="clock" id="clock"></div>
+  <div class="clock" id="clock">Connecting to frame</div>
 </header>
+<nav aria-label="Companion app">
+  <button data-pg="now" class="on"><span class="ic" aria-hidden="true">◫</span>Now</button>
+  <button data-pg="verses"><span class="ic" aria-hidden="true">▤</span>Verses</button>
+  <button data-pg="gallery"><span class="ic" aria-hidden="true">▧</span>Scenes</button>
+  <button data-pg="notes"><span class="ic" aria-hidden="true">✉</span>Notes</button>
+  <button data-pg="settings"><span class="ic" aria-hidden="true">⚙</span>Settings</button>
+</nav>
 <main>
 
 <!-- ======================= NOW ======================= -->
-<section class="page on" id="pg-now">
-  <div class="card" style="text-align:center">
-    <span class="mode-tag" id="modeTag">connecting…</span>
-    <canvas id="mirror" class="mirror" width="400" height="300" style="margin-top:12px"></canvas>
+<section class="page on" id="pg-now" aria-labelledby="nowHeading">
+  <div class="page-title"><h1 id="nowHeading">Your frame</h1></div>
+  <div class="card frame-card">
+    <div class="card-head">
+      <h2>Frame display</h2>
+      <span class="mode-tag" id="modeTag" data-stale>Connecting</span>
+    </div>
+    <div class="frame-shell canvas-empty" id="mirrorShell">
+      <canvas id="mirror" class="mirror" width="400" height="300" role="img" aria-label="Latest screen image from the frame"></canvas>
+    </div>
+    <p id="frameCaption">Waiting for a screen image.</p>
     <div class="muted" id="nextIn"></div>
   </div>
 
-  <div class="card" id="nowTrack" style="display:none">
-    <h2>Playing now</h2>
+  <div class="card" id="nowTrack" hidden>
+    <div class="card-head"><h2>Spotify</h2><a id="tLink" class="muted" target="_blank" rel="noopener" hidden>Open in Spotify ↗</a></div>
+    <p class="field-hint" id="tState"></p>
     <div class="track-t" id="tTitle"></div>
     <div class="track-a" id="tArtist"></div>
-    <div class="bar"><i id="tBar" style="width:0%"></i></div>
-    <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    <p id="tDevice" hidden></p>
+    <div id="tProgress" hidden>
+      <div class="bar" aria-hidden="true"><i id="tBar" style="width:0%"></i></div>
+      <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    </div>
   </div>
 
   <div class="card" id="nowVerse">
-    <h2>On the frame</h2>
-    <div class="verse-big" id="vText">…</div>
+    <h2 id="verseHeading">Scripture</h2>
+    <div class="verse-big" id="vText">Waiting for the frame.</div>
     <div class="ref" id="vRef"></div>
     <div style="text-align:center">
-      <button class="heart" id="vHeart" aria-label="Save to favorites">
+      <button class="heart" id="vHeart" hidden aria-label="Save to favorites">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 20.1C8.1 17.4 3.2 13.5 3.2 8.9c0-2.7 2-4.7 4.6-4.7 1.8 0 3.3 1 4.2 2.4.9-1.4 2.4-2.4 4.2-2.4 2.6 0 4.6 2 4.6 4.7 0 4.6-4.9 8.5-8.8 11.2z"></path>
         </svg>
@@ -165,78 +284,110 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--soft)}
 </section>
 
 <!-- ======================= VERSES ======================= -->
-<section class="page" id="pg-verses">
+<section class="page" id="pg-verses" aria-labelledby="versesHeading">
+  <div class="page-title"><h1 id="versesHeading">Verses</h1></div>
   <div class="card">
-    <input id="q" type="search" placeholder="Search verses by word or reference…">
+    <label for="q">Search scripture</label>
+    <input id="q" type="search" placeholder="Search by word or reference">
     <div style="margin-top:10px" id="vFilters">
-      <span class="chip on" data-f="all">All</span>
-      <span class="chip fav-chip" data-f="fav">
+      <button type="button" class="chip on" data-f="all">All</button>
+      <button type="button" class="chip fav-chip" data-f="fav">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 20.1C8.1 17.4 3.2 13.5 3.2 8.9c0-2.7 2-4.7 4.6-4.7 1.8 0 3.3 1 4.2 2.4.9-1.4 2.4-2.4 4.2-2.4 2.6 0 4.6 2 4.6 4.7 0 4.6-4.9 8.5-8.8 11.2z"></path>
         </svg>
         Favorites
-      </span>
-      <span class="chip" data-f="hist">Recently shown</span>
+      </button>
+      <button type="button" class="chip" data-f="hist">Recently shown</button>
     </div>
     <div id="vCats" style="margin-top:2px"></div>
   </div>
-  <div class="card" id="vList"></div>
+  <div class="card" id="vList" aria-live="polite"></div>
   <div style="text-align:center;margin-bottom:20px">
     <button class="btn ghost" id="btnMore" style="display:none">Load more</button>
   </div>
 </section>
 
 <!-- ======================= GALLERY ======================= -->
-<section class="page" id="pg-gallery">
+<section class="page" id="pg-gallery" aria-labelledby="scenesHeading">
+  <div class="page-title"><h1 id="scenesHeading">Scenes</h1><p>Pair a scene with the current verse.</p></div>
   <div class="card">
-    <h2>Scenes</h2>
-    <p class="muted">Tap a scene to pair it with the current verse.</p>
+    <p class="muted" id="galleryStatus" role="status"></p>
+    <button type="button" class="btn ghost" id="galleryRetry" hidden>Retry scenes</button>
     <div class="grid" id="bgGrid"></div>
   </div>
 </section>
 
 <!-- ======================= NOTES ======================= -->
-<section class="page" id="pg-notes">
-  <div class="card">
-    <h2>Send Note</h2>
-    <p class="muted">It appears on the frame right away, in handwriting.</p>
-    <label>Your message</label>
-    <textarea id="noteText" maxlength="280" placeholder="Type a message to send to the frame…"></textarea>
-    <label>From</label>
-    <input id="noteFrom" maxlength="40" placeholder="your name">
-    <label>Keep it on screen for</label>
-    <select id="noteMin">
-      <option value="15">15 minutes</option>
-      <option value="30" selected>30 minutes</option>
-      <option value="60">1 hour</option>
-      <option value="120">2 hours</option>
-      <option value="0">until dismissed</option>
-    </select>
-    <div style="margin-top:14px">
-      <button class="btn" id="btnSendNote">Send to frame</button>
-      <button class="btn ghost" id="btnClearNote">Dismiss current</button>
+<section class="page" id="pg-notes" aria-labelledby="notesHeading">
+  <div class="page-title"><h1 id="notesHeading">Notes</h1></div>
+  <div class="card compose-card">
+    <form id="noteForm">
+      <h2>Send a note</h2>
+      <label for="noteText">Message <span class="note-count" id="noteCount">0 characters</span></label>
+      <textarea id="noteText" placeholder="Write something for the frame…" required></textarea>
+      <details class="note-emoji">
+        <summary>Add an emoji</summary>
+        <div class="actions" id="noteEmoji">
+          <button type="button" class="btn ghost" aria-label="Heart">❤️</button>
+          <button type="button" class="btn ghost" aria-label="Smile">😊</button>
+          <button type="button" class="btn ghost" aria-label="Sparkles">✨</button>
+          <button type="button" class="btn ghost" aria-label="Flower">🌸</button>
+          <button type="button" class="btn ghost" aria-label="Folded hands">🙏</button>
+        </div>
+      </details>
+      <div class="field-row">
+        <div><label for="noteFrom">From <span class="field-hint">(optional)</span></label>
+          <input id="noteFrom" autocomplete="nickname" placeholder="Your name"></div>
+        <div><label for="noteMin">Time on screen</label>
+          <select id="noteMin">
+            <option value="15">15 minutes</option><option value="30" selected>30 minutes</option>
+            <option value="60">1 hour</option><option value="120">2 hours</option>
+            <option value="0">Until dismissed</option>
+          </select></div>
+      </div>
+    </form>
+  </div>
+  <div class="card note-preview">
+    <h2>Preview</h2>
+    <div class="frame-shell canvas-empty" id="notePreviewShell">
+      <canvas class="mirror" id="notePreview" width="400" height="300" role="img" aria-label="Preview of the note on the frame"></canvas>
     </div>
+    <p class="field-hint" id="notePreviewStatus" role="status">Write a message to see how it will look.</p>
+    <button type="button" class="btn ghost small" id="notePreviewRetry" hidden>Retry preview</button>
+      <div class="actions" style="margin-top:16px">
+        <button type="submit" form="noteForm" class="btn" id="btnSendNote">Send to frame</button>
+        <button type="button" class="btn ghost" id="btnClearNote">Dismiss current note</button>
+      </div>
+      <p class="note-result" id="noteResult" role="status"></p>
+      <p class="field-hint" id="noteActive"></p>
+  </div>
+  <div class="card note-history">
+    <div class="card-head"><h2>Note history</h2><button type="button" class="btn ghost small" id="noteHistoryClear" hidden>Clear history</button></div>
+    <p class="field-hint" id="noteHistoryHint">Notes you send from this browser appear here.</p>
+    <ul class="history-list" id="noteHistory"></ul>
   </div>
 </section>
 
 <!-- ======================= SETTINGS ======================= -->
-<section class="page" id="pg-settings">
-  <div class="card">
+<section class="page" id="pg-settings" aria-labelledby="settingsHeading">
+  <div class="page-title"><h1 id="settingsHeading">Settings</h1></div>
+  <div class="card rhythm-card" id="rhythm">
     <h2>Rhythm</h2>
-    <label>New verse every <b id="lblVerse"></b></label>
+    <label for="sVerse">New verse every <b id="lblVerse"></b></label>
     <input type="range" id="sVerse" min="5" max="120" step="5">
-    <label>Return to verses after music stops for <b id="lblIdle"></b></label>
+    <label for="sIdle">Return to verses after music stops for <b id="lblIdle"></b></label>
     <input type="range" id="sIdle" min="1" max="15" step="1">
-    <label>Song progress updates <b id="lblProg"></b></label>
+    <label class="check"><input type="checkbox" id="sSpotify"> Follow Spotify when music plays</label>
+    <label for="sProg">Song progress updates <b id="lblProg"></b></label>
     <input type="range" id="sProg" min="0" max="60" step="10">
     <label class="check"><input type="checkbox" id="sLyrics"> Live lyrics</label>
-    <label>Lyric timing <b id="lblLead"></b></label>
+    <label for="sLead">Lyric timing <b id="lblLead"></b></label>
     <input type="range" id="sLead" min="-1000" max="2500" step="100">
     <label>Quiet hours (screen rests)</label>
     <div style="display:flex;gap:10px">
-      <select id="sQs"></select><select id="sQe"></select>
+      <select id="sQs" aria-label="Quiet hours start"></select><select id="sQe" aria-label="Quiet hours end"></select>
     </div>
-    <label>Her name</label>
+    <label for="sName">Her name</label>
     <input id="sName" maxlength="30">
     <div style="margin-top:14px">
       <button class="btn" id="btnSaveSettings">Save</button>
@@ -245,7 +396,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--soft)}
   </div>
   <div class="card">
     <h2>Frame</h2>
-    <div id="devInfo"></div>
+    <div id="devInfo"><p class="muted">Waiting for frame details.</p></div>
     <div style="margin-top:14px">
       <button class="btn ghost" id="btnWifi">Re-run Wi-Fi setup</button>
     </div>
@@ -255,34 +406,42 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--soft)}
   </div>
   <div class="card">
     <h2>Spotify</h2>
-    <p class="muted">Linked during setup. To switch which account the frame
+    <p id="spotifyStatus" role="status" class="muted">Waiting for Spotify status.</p>
+    <p class="muted">Spotify is normally linked during setup. To switch which account the frame
       follows (say, from yours to hers), run <b>tools/spotify_auth.py</b> signed
       in as that account and paste its three values below — it takes effect
       right away, no re-flashing. Leave a field blank to keep the current one.</p>
     <details><summary>Update credentials</summary>
-      <label>Client ID</label><input id="spId" autocomplete="off">
-      <label>Client Secret</label><input id="spSecret" autocomplete="off">
-      <label>Refresh Token <span class="muted">(the account-specific one)</span></label>
-      <input id="spRefresh" autocomplete="off">
+      <label for="spId">Client ID</label><input id="spId" autocomplete="off">
+      <label for="spSecret">Client Secret</label><input id="spSecret" type="password" autocomplete="off">
+      <label for="spRefresh">Refresh Token <span class="muted">(the account-specific one)</span></label>
+      <input id="spRefresh" type="password" autocomplete="off">
       <div style="margin-top:12px">
         <button class="btn small" id="btnSp">Save Spotify</button>
         <button class="btn small ghost" id="btnSpRevert">Revert test Spotify</button>
+        <button class="btn small ghost" id="btnSpFirmware">Use firmware Spotify</button>
       </div>
     </details>
+  </div>
+  <div class="card" id="otaStatus" hidden>
+    <h2>Software updates</h2>
+    <p id="otaMessage" class="muted" role="status"></p>
+    <p id="otaVersion" class="field-hint"></p>
+    <progress id="otaProgress" max="100" aria-label="Software update progress" hidden></progress>
+    <div class="actions" style="margin-top:12px">
+      <button type="button" class="btn ghost small" id="otaCheck">Check for updates</button>
+      <button type="button" class="btn ghost small" id="otaCancel" hidden>Cancel update</button>
+      <button type="button" class="btn small" id="otaInstall" hidden>Install update</button>
+    </div>
+    <label class="check" id="otaAutoLabel" hidden><input type="checkbox" id="otaAuto"> Install updates automatically</label>
   </div>
 </section>
 </main>
 
-<nav>
-  <button data-pg="now" class="on"><span class="ic">&#10013;</span>Now</button>
-  <button data-pg="verses"><span class="ic">&#128214;</span>Verses</button>
-  <button data-pg="gallery"><span class="ic">&#127756;</span>Scenes</button>
-  <button data-pg="notes"><span class="ic">&#9993;</span>Notes</button>
-  <button data-pg="settings"><span class="ic">&#9881;</span>Settings</button>
-</nav>
 
-<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
-<div id="toast"></div>
+
+<dialog class="sheet" id="modal" aria-labelledby="verseDialogTitle"><div id="sheet"></div></dialog>
+<div id="toast" role="status"></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -290,12 +449,16 @@ const CATS = ["love","hope","faith","peace","strength","comfort","joy",
               "wisdom","praise","promise","salvation","prayer","guidance","courage"];
 let status = null, pickedCat = "", listFilter = "all", listCat = "", listOffset = 0;
 let bgMeta = [];
-let galleryBuilt = false, lastVerseId = null;
-let tickBusy = false, offlineMisses = 0;
+let galleryBuilt = false, galleryBusy = false, lastVerseId = null;
+let tickBusy = false, statusRequest, lastScreenAt, frameConnected = false;
+let settingsInitialized = false, settingsDirty = false;
+const formatTime = (value) => new Intl.DateTimeFormat(undefined, {hour:"numeric", minute:"2-digit"}).format(value);
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, c =>
+  ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"})[c]);
 
 function toast(msg){
   const t = $("#toast"); t.textContent = msg; t.style.opacity = 1;
-  clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 1800);
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 3500);
 }
 const sleep = (ms) => new Promise(res => setTimeout(res, ms));
 async function fetchWithTimeout(path, opts, timeoutMs){
@@ -316,25 +479,43 @@ async function netFetch(path, opts, timeoutMs = 9000, tries = 2){
   throw last;
 }
 async function api(path, opts, cfg){
-  const r = await netFetch(path, opts, cfg?.timeout || 11000, cfg?.tries || 2);
-  if (!r.ok) {
-    let msg = "HTTP " + r.status;
-    try {
-      const e = await r.json();
-      msg = e.err || msg;
-    } catch (_) {}
-    throw new Error(msg);
+  const r = await netFetch(path, opts, cfg?.timeout ?? 11000, cfg?.tries ?? (opts?.method === "POST" ? 1 : 2));
+  const json = r.headers.get("content-type")?.includes("json");
+  const result = json ? await r.json() : null;
+  if (!r.ok || result?.ok === false || result?.err || result?.error) {
+    const detail = result?.err || result?.error || result?.message;
+    const error = new Error(typeof detail === "string" ? detail : "Request failed (HTTP " + r.status + ").");
+    error.responseStatus = r.status;
+    throw error;
   }
-  return r.headers.get("content-type")?.includes("json") ? r.json() : r;
+  if (!json && !cfg?.binary) {
+    const error = new Error("This feature is unavailable on the frame’s firmware.");
+    error.unsupported = true;
+    throw error;
+  }
+  return json ? result : r;
 }
-const post = (path, body) => api(path, {method:"POST",
-  headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})});
+const post = (path, body, config) => api(path, {method:"POST",
+  headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})}, config);
+function requestMessage(error){
+  return error.responseStatus || error.unsupported ? error.message : "Couldn’t confirm the request. Check your connection and try again.";
+}
+function bindAction(selector, action){
+  const button = $(selector);
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await action(); }
+    catch (error) { toast(requestMessage(error)); }
+    finally { button.disabled = false; }
+  };
+}
 const mmss = (ms) => { const s = Math.floor(ms/1000);
   return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
 function settingsPayload(){
   return {
     verse_min: +$("#sVerse").value,
     idle_min: +$("#sIdle").value,
+    ...(typeof status?.settings?.spotify_on === "boolean" ? {spotify_on: $("#sSpotify").checked} : {}),
     progress_s: +$("#sProg").value,
     quiet_start: +$("#sQs").value,
     quiet_end: +$("#sQe").value,
@@ -346,6 +527,7 @@ function settingsPayload(){
 function settingsMatch(want, got){
   return got && got.verse_min === want.verse_min &&
     got.idle_min === want.idle_min &&
+    (want.spotify_on === undefined || got.spotify_on === want.spotify_on) &&
     got.progress_s === want.progress_s &&
     got.quiet_start === want.quiet_start &&
     got.quiet_end === want.quiet_end &&
@@ -358,6 +540,7 @@ const heartSvg = () => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${H
 function setHeartState(btn, on){
   btn.classList.toggle("on", !!on);
   btn.setAttribute("aria-label", on ? "Remove from favorites" : "Save to favorites");
+  btn.setAttribute("aria-pressed", String(!!on));
 }
 function favActionHtml(on){
   return heartSvg() + `<span>${on ? "Favorited" : "Favorite"}</span>`;
@@ -372,6 +555,7 @@ function drawBits(canvas, buf){
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(400, 300);
   const bytes = new Uint8Array(buf);
+  if (bytes.length !== 15000) throw new Error("Unexpected screen image size.");
   for (let i = 0; i < 400*300; i++){
     const black = bytes[i >> 3] & (0x80 >> (i & 7));
     const v = black ? 34 : 250;
@@ -380,62 +564,129 @@ function drawBits(canvas, buf){
   }
   ctx.putImageData(img, 0, 0);
 }
+function updateMirrorCaption(){
+  $("#frameCaption").textContent = lastScreenAt
+    ? (frameConnected ? "Screen image received at " : "Last screen image at ") + formatTime(lastScreenAt) + "."
+    : "No screen image received yet.";
+}
+async function readBitmap(response){
+  if (!(response instanceof Response) || !response.ok ||
+      !response.headers.get("content-type")?.includes("application/octet-stream")) {
+    throw new Error("No screen image returned.");
+  }
+  const bitmap = await response.arrayBuffer();
+  if (bitmap.byteLength !== 15000) throw new Error("Unexpected screen image size.");
+  return bitmap;
+}
 async function refreshMirror(){
-  try{
-    const r = await netFetch("/api/screen", null, 7000, 1);
-    if (!r.ok) return;
-    drawBits($("#mirror"), await r.arrayBuffer());
-  }catch(e){}
+  try {
+    const response = await netFetch("/api/screen", null, 7000, 1);
+    drawBits($("#mirror"), await readBitmap(response));
+    $("#mirrorShell").classList.remove("canvas-empty");
+    lastScreenAt = new Date();
+    updateMirrorCaption();
+  } catch {
+    $("#frameCaption").textContent = lastScreenAt
+      ? "Screen image unavailable. Last received at " + formatTime(lastScreenAt) + "."
+      : "Screen image unavailable. It will retry while this page is open.";
+  }
 }
 
-// ---------- status poll ----------
-async function refreshStatus(){
-  try{
-    status = await api("/api/status", null, {timeout:8000, tries:1});
-    offlineMisses = 0;
-  }catch(e){
-    offlineMisses++;
-    $("#modeTag").textContent =
-      offlineMisses < 3 ? "frame busy re-inking…" : "frame reconnecting…";
+function spotifySummary(s){
+  if (s.settings?.spotify_on === false) return "Spotify following is off";
+  const device = s.device || {};
+  return ({ok:"Linked", failed:"Spotify rejected the credentials", none:"Not linked",
+    unknown:"Link not verified yet"})[device.spotify_link] ||
+    (device.spotify_ok ? "Credentials configured" : "Not linked");
+}
+function renderTrack(s, fresh){
+  const track = s.track || {};
+  const showTrack = track.title && s.settings?.spotify_on !== false &&
+    (track.playing === true || s.mode === "spotify");
+  $("#nowTrack").hidden = !showTrack;
+  if (!showTrack) return;
+  $("#tState").textContent = !fresh ? "Last reported track"
+    : track.playing === true ? "Playing now" : track.playing === false ? "Paused" : "Last reported track";
+  $("#tTitle").textContent = track.title;
+  $("#tArtist").textContent = [track.artist, track.album].filter(Boolean).join(" · ");
+  $("#tDevice").textContent = [track.device, track.device_type, track.shuffle ? "Shuffle on" : ""].filter(Boolean).join(" · ");
+  $("#tDevice").hidden = !$("#tDevice").textContent;
+  const link = $("#tLink");
+  link.hidden = !/^[A-Za-z0-9]{22}$/.test(track.id || "");
+  if (!link.hidden) link.href = "https://open.spotify.com/track/" + track.id;
+  else link.removeAttribute("href");
+  const duration = Math.max(0, Number(track.duration) || 0);
+  const progress = Math.min(duration, Math.max(0, Number(track.progress) || 0));
+  $("#tProgress").hidden = !duration;
+  $("#tBar").style.width = (duration ? 100 * progress / duration : 0) + "%";
+  $("#tCur").textContent = mmss(progress);
+  $("#tDur").textContent = mmss(duration);
+}
+
+function refreshStatus(){
+  if (!statusRequest) statusRequest = fetchStatus().finally(() => { statusRequest = null; });
+  return statusRequest;
+}
+async function fetchStatus(){
+  const modeTag = $("#modeTag");
+  try {
+    const report = await api("/api/status", null, {timeout:8000, tries:1});
+    if (!report?.device || typeof report.mode !== "string") throw new Error("Invalid frame status.");
+    status = report;
+    frameConnected = true;
+  } catch {
+    frameConnected = false;
+    modeTag.dataset.stale = "";
+    modeTag.textContent = status ? "Connection lost" : "Frame unreachable";
+    $("#clock").textContent = "Trying to reconnect";
+    $("#nextIn").textContent = "";
+    if (status) renderTrack(status, false);
+    updateMirrorCaption();
+    if (!$("#pg-settings").hidden) renderDeviceDetails();
+    syncNoteStatus();
     return false;
   }
   const s = status;
-  $("#clock").textContent = s.device.time || "";
-  const label = {spotify:"♪ now playing", verse:"scripture", note:"note",
-                 special:"special day", boot:"waking up"}[s.mode] || s.mode;
-  $("#modeTag").textContent = s.quiet ? label + " · quiet hours" : label;
-
-  const music = s.mode === "spotify";
-  $("#nowTrack").style.display = music ? "" : "none";
-  if (music){
-    $("#tTitle").textContent = s.track.title;
-    $("#tArtist").textContent = s.track.artist;
-    const f = s.track.duration ? 100*s.track.progress/s.track.duration : 0;
-    $("#tBar").style.width = f + "%";
-    $("#tCur").textContent = mmss(s.track.progress);
-    $("#tDur").textContent = mmss(s.track.duration);
-  }
+  delete modeTag.dataset.stale;
+  $("#clock").textContent = s.device.time ? "Frame connected · " + s.device.time : "Frame connected";
+  const label = {spotify:"Spotify", verse:"Scripture", note:"Note", special:"Special day", boot:"Starting"}[s.mode] || "Connected";
+  modeTag.textContent = s.quiet ? label + " · Quiet hours" : label;
+  renderTrack(s, true);
+  if (s.bg) markScene(s.bg.i);
   if (s.verse){
     if (lastVerseId !== s.verse.id) {
       lastVerseId = s.verse.id;
       bgMeta = [];
       galleryBuilt = false;
-      $("#bgGrid").innerHTML = "";
+      if (!$("#pg-gallery").hidden) buildGallery();
     }
+    $("#verseHeading").textContent = s.mode === "verse" ? "Current verse" : "Last verse";
     $("#vText").textContent = s.verse.text;
-    $("#vRef").textContent = "— " + s.verse.ref;
-    const h = $("#vHeart");
-    setHeartState(h, !!s.verse.fav);
-    h.onclick = async () => {
-      await post("/api/fav", {id: s.verse.id, fav: !s.verse.fav});
-      s.verse.fav = !s.verse.fav;
-      setHeartState(h, s.verse.fav);
-      toast(s.verse.fav ? "Saved to favorites" : "Removed from favorites");
-    };
+    $("#vRef").textContent = s.verse.ref;
+    const heart = $("#vHeart");
+    heart.hidden = false;
+    setHeartState(heart, !!s.verse.fav);
+    bindAction("#vHeart", async () => {
+      const fav = !s.verse.fav;
+      await post("/api/fav", {id:s.verse.id, fav});
+      s.verse.fav = fav;
+      if (status.verse?.id === s.verse.id) status.verse.fav = fav;
+      setHeartState(heart, fav);
+      toast(fav ? "Saved to favorites" : "Removed from favorites");
+    });
+  } else {
+    $("#verseHeading").textContent = "Scripture";
+    $("#vText").textContent = "The frame hasn’t reported a verse yet.";
+    $("#vRef").textContent = "";
+    $("#vHeart").hidden = true;
   }
-  $("#nextIn").textContent =
-    s.mode === "verse" && s.next_verse_s
-      ? "next verse in ~" + Math.ceil(s.next_verse_s/60) + " min" : "";
+  $("#nextIn").textContent = s.mode === "verse" && s.next_verse_s
+    ? "Next verse in about " + Math.ceil(s.next_verse_s/60) + " min" : "";
+  if (!$("#pg-settings").hidden) {
+    if (!settingsInitialized) fillSettings();
+    else renderDeviceDetails();
+  }
+  syncNoteStatus();
   return true;
 }
 
@@ -449,129 +700,171 @@ function refreshSoon(){
 }
 
 // ---------- Now actions ----------
-$("#btnNew").onclick = async () => {
+bindAction("#btnNew", async () => {
   await post("/api/verse/next", pickedCat ? {cat: pickedCat} : {});
-  toast("Choosing a new verse…");
+  toast("New verse requested.");
   refreshSoon();
-};
-$("#btnShuffleBg").onclick = async () => {
+});
+bindAction("#btnShuffleBg", async () => {
   await loadBgMeta();
   const normal = bgMeta.filter(b => !b.special && b.fits !== false);
   if (!normal.length) return toast("That verse needs the roomiest scene");
   const pick = normal[Math.floor(Math.random()*normal.length)];
   await post("/api/bg/show", {i: pick.i});
-  toast("Repainting the scene…");
+  toast("Scene change requested.");
   refreshSoon();
-};
-(function(){
-  const host = $("#catChips");
-  const all = document.createElement("span");
-  all.className = "chip on"; all.textContent = "any theme";
-  all.onclick = () => { pickedCat = ""; setOn(all); };
-  host.appendChild(all);
-  const chips = [all];
-  function setOn(el){ chips.forEach(c => c.classList.toggle("on", c === el)); }
-  for (const c of CATS){
-    const el = document.createElement("span");
-    el.className = "chip"; el.textContent = c;
-    el.onclick = () => { pickedCat = c; setOn(el); };
-    host.appendChild(el); chips.push(el);
+});
+function setChips(host, selected){
+  for (const chip of host.querySelectorAll(".chip")) {
+    chip.classList.toggle("on", chip === selected);
+    chip.setAttribute("aria-pressed", String(chip === selected));
   }
-})();
+}
+function addThemeChips(host, onPick){
+  for (const theme of ["", ...CATS]) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = theme || "Any theme";
+    chip.onclick = () => { setChips(host, chip); onPick(theme); };
+    host.appendChild(chip);
+  }
+  setChips(host, host.firstElementChild);
+}
+addThemeChips($("#catChips"), theme => { pickedCat = theme; });
 
 // ---------- Verses page ----------
-function catChipsFor(host, onPick){
-  host.innerHTML = "";
-  const mk = (label, val) => {
-    const el = document.createElement("span");
-    el.className = "chip" + (listCat === val ? " on" : "");
-    el.textContent = label;
-    el.onclick = () => { listCat = val; onPick(); };
-    host.appendChild(el);
-  };
-  mk("any theme", "");
-  CATS.forEach(c => mk(c, c));
-}
+let verseRequest = 0, verseReady = false;
 async function loadVerses(reset){
-  if (reset) listOffset = 0;
+  const request = ++verseRequest;
   const list = $("#vList");
-  if (reset) list.innerHTML = "<p class='muted'>Searching…</p>";
-  let items = [], total = 0;
-  if (listFilter === "hist"){
-    const h = await api("/api/history");
-    items = h.items.map(x => ({i:x.i, r:x.r, s:"", c:"", f:x.f}));
-    total = items.length;
-  } else {
-    const p = new URLSearchParams({offset: listOffset, limit: 30});
-    const q = $("#q").value.trim();
-    if (q) p.set("q", q);
-    if (listCat) p.set("cat", listCat);
-    if (listFilter === "fav") p.set("fav", "1");
-    const d = await api("/api/verses?" + p);
-    items = d.items; total = d.total;
+  const more = $("#btnMore");
+  if (reset) {
+    listOffset = 0;
+    list.textContent = "Searching…";
+    more.style.display = "none";
   }
-  if (reset) list.innerHTML = "";
-  for (const v of items){
-    const div = document.createElement("div");
-    div.className = "vitem";
-    div.innerHTML = `<div class="rowline"><div style="flex:1">
-        <div class="r">${v.r}${v.c ? ` <span class="muted">· ${v.c}</span>`:""}</div>
-        <div class="s">${v.s || ""}</div></div>
-        <button class="heart ${v.f ? "on":""}" aria-label="${v.f ? "Remove from favorites" : "Save to favorites"}">${heartSvg()}</button></div>`;
-    div.querySelector(".heart").onclick = async (ev) => {
-      ev.stopPropagation();
-      v.f = !v.f;
-      await post("/api/fav", {id: v.i, fav: v.f});
-      setHeartState(ev.currentTarget, v.f);
-    };
-    div.onclick = () => openVerse(v.i);
-    list.appendChild(div);
+  more.disabled = true;
+  try {
+    let items, total;
+    if (listFilter === "hist") {
+      const history = await api("/api/history");
+      items = history.items;
+      total = items.length;
+    } else {
+      const query = new URLSearchParams({offset:listOffset, limit:30});
+      const text = $("#q").value.trim();
+      if (text) query.set("q", text);
+      if (listCat) query.set("cat", listCat);
+      if (listFilter === "fav") query.set("fav", "1");
+      const report = await api("/api/verses?" + query);
+      items = report.items;
+      total = report.total;
+    }
+    if (request !== verseRequest) return;
+    verseReady = true;
+    if (reset) list.replaceChildren();
+    for (const verse of items) addVerseRow(list, verse);
+    if (!list.children.length) list.textContent = "No verses found.";
+    listOffset += items.length;
+    more.style.display = listFilter !== "hist" && listOffset < total ? "" : "none";
+  } catch (error) {
+    if (request !== verseRequest) return;
+    if (reset) {
+      list.textContent = "Verses couldn’t be loaded. ";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn ghost small";
+      retry.textContent = "Retry";
+      retry.onclick = () => loadVerses(true);
+      list.appendChild(retry);
+    } else toast(requestMessage(error));
+  } finally {
+    if (request === verseRequest) more.disabled = false;
   }
-  if (!list.children.length)
-    list.innerHTML = "<p class='muted'>Nothing found.</p>";
-  listOffset += items.length;
-  $("#btnMore").style.display =
-    (listFilter !== "hist" && listOffset < total) ? "" : "none";
+}
+function addVerseRow(list, verse){
+  const row = document.createElement("div");
+  row.className = "vitem rowline";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "verse-open";
+  open.innerHTML = '<strong>' + escapeHtml(verse.r) + '</strong>' +
+    (verse.c ? ' <span class="muted">· ' + escapeHtml(verse.c) + '</span>' : '') +
+    '<div class="s">' + escapeHtml(verse.s) + '</div>';
+  open.onclick = async () => {
+    open.disabled = true;
+    try { await openVerse(verse.i); }
+    catch (error) { toast(requestMessage(error)); }
+    finally { open.disabled = false; }
+  };
+  const favorite = document.createElement("button");
+  favorite.type = "button";
+  favorite.className = "heart";
+  favorite.innerHTML = heartSvg();
+  setHeartState(favorite, verse.f);
+  favorite.onclick = async () => {
+    favorite.disabled = true;
+    try {
+      const fav = !verse.f;
+      await post("/api/fav", {id:verse.i, fav});
+      verse.f = fav;
+      setHeartState(favorite, fav);
+      if (listFilter === "fav" && !fav) loadVerses(true);
+      refreshSoon();
+    } catch (error) {
+      toast(requestMessage(error));
+    } finally {
+      favorite.disabled = false;
+    }
+  };
+  row.append(open, favorite);
+  list.appendChild(row);
 }
 async function openVerse(id){
-  const v = await api("/api/verse?id=" + id);
-  const sheet = $("#sheet");
-  sheet.innerHTML = `
-    <div class="verse-big">${v.text}</div>
-    <div class="ref">— ${v.ref}</div>
-    <div style="text-align:center;margin-top:14px">
-      <button class="btn" id="mShow">Show on frame</button>
-      <button class="btn ghost fav-action ${v.fav ? "on" : ""}" id="mFav">${favActionHtml(v.fav)}</button>
-    </div>`;
-  $("#modal").classList.add("on");
-  $("#mShow").onclick = async () => {
+  const verse = await api("/api/verse?id=" + encodeURIComponent(id));
+  $("#sheet").innerHTML = '<h2 id="verseDialogTitle">' + escapeHtml(verse.ref) + '</h2>' +
+    '<div class="verse-big">' + escapeHtml(verse.text) + '</div>' +
+    '<div class="actions" style="margin-top:14px"><button class="btn" id="mShow">Show on frame</button>' +
+    '<button class="btn ghost fav-action" id="mFav"></button><button class="btn ghost" id="mClose">Close</button></div>';
+  setFavAction($("#mFav"), verse.fav);
+  $("#mFav").setAttribute("aria-pressed", String(!!verse.fav));
+  const dialog = $("#modal");
+  $("#mClose").onclick = () => dialog.close();
+  bindAction("#mShow", async () => {
     await post("/api/verse/show", {id});
-    closeModal(); toast("Sending to the frame…");
+    dialog.close();
+    toast("Verse display requested.");
     refreshSoon();
-  };
-  $("#mFav").onclick = async () => {
-    v.fav = !v.fav;
-    await post("/api/fav", {id, fav: v.fav});
-    setFavAction($("#mFav"), v.fav);
-  };
+  });
+  bindAction("#mFav", async () => {
+    const fav = !verse.fav;
+    await post("/api/fav", {id, fav});
+    verse.fav = fav;
+    setFavAction($("#mFav"), fav);
+    $("#mFav").setAttribute("aria-pressed", String(fav));
+    if (!$("#pg-verses").hidden) loadVerses(true);
+    refreshSoon();
+  });
+  dialog.showModal();
 }
-function closeModal(){ $("#modal").classList.remove("on"); }
-$("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
-$("#q").oninput = () => { clearTimeout(window._qh);
-  window._qh = setTimeout(() => loadVerses(true), 350); };
+$("#modal").onclick = event => { if (event.target === $("#modal")) $("#modal").close(); };
+let searchTimer;
+$("#q").oninput = () => {
+  clearTimeout(searchTimer);
+  verseRequest++;
+  searchTimer = setTimeout(() => loadVerses(true), 300);
+};
 $("#btnMore").onclick = () => loadVerses(false);
-$("#vFilters").querySelectorAll(".chip").forEach(ch => {
-  ch.onclick = () => {
-    $("#vFilters").querySelectorAll(".chip").forEach(c =>
-      c.classList.toggle("on", c === ch));
-    listFilter = ch.dataset.f;
+for (const chip of $("#vFilters").querySelectorAll(".chip")) {
+  chip.onclick = () => {
+    setChips($("#vFilters"), chip);
+    listFilter = chip.dataset.f;
     loadVerses(true);
   };
-});
-function refreshCatChips(){
-  catChipsFor($("#vCats"), () => { refreshCatChips(); loadVerses(true); });
 }
-refreshCatChips();
+setChips($("#vFilters"), $("#vFilters .on"));
+addThemeChips($("#vCats"), theme => { listCat = theme; loadVerses(true); });
 
 // ---------- Gallery ----------
 async function loadBgMeta(){
@@ -580,57 +873,286 @@ async function loadBgMeta(){
   return d;
 }
 async function buildGallery(){
-  if (galleryBuilt) return;
-  galleryBuilt = true;
-  const d = await loadBgMeta();
+  if (galleryBuilt || galleryBusy) return;
+  galleryBusy = true;
+  const verseId = lastVerseId;
   const grid = $("#bgGrid");
-  for (const b of d.items){
-    const cell = document.createElement("div");
-    cell.className = "cell" + (b.i === d.current ? " cur" : "")
-      + (b.fits === false ? " nofit" : "");
-    const cv = document.createElement("canvas");
-    cv.width = 400; cv.height = 300;
-    cell.appendChild(cv);
-    const nm = document.createElement("div");
-    nm.className = "nm"; nm.textContent = b.name;
-    cell.appendChild(nm);
-    grid.appendChild(cell);
-    cv.onclick = async () => {
-      if (b.fits === false) return toast("That verse needs a roomier scene");
+  const feedback = $("#galleryStatus");
+  $("#galleryRetry").hidden = true;
+  feedback.textContent = "Loading scenes…";
+  try {
+    const report = await loadBgMeta();
+    if (verseId !== lastVerseId) return;
+    grid.replaceChildren();
+    const cells = report.items.map(scene => {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "cell";
+      cell.dataset.index = scene.i;
+      cell.classList.toggle("cur", scene.i === report.current);
+      cell.classList.toggle("nofit", scene.fits === false);
+      cell.setAttribute("aria-pressed", String(scene.i === report.current));
+      const canvas = document.createElement("canvas");
+      canvas.width = 400;
+      canvas.height = 300;
+      canvas.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.className = "nm";
+      name.textContent = scene.name + (scene.fits === false ? " · needs more room" : "");
+      cell.append(canvas, name);
+      cell.onclick = async () => {
+        if (scene.fits === false) return toast("That verse needs a roomier scene.");
+        cell.disabled = true;
+        try {
+          await post("/api/bg/show", {i:scene.i});
+          toast("Scene change requested.");
+          refreshSoon();
+        } catch (error) { toast(requestMessage(error)); }
+        finally { cell.disabled = false; }
+      };
+      grid.appendChild(cell);
+      return {scene, canvas};
+    });
+    let missed = false;
+    for (const {scene, canvas} of cells) {
+      if (verseId !== lastVerseId) return;
       try {
-        await post("/api/bg/show", {i: b.i});
-        toast("Repainting with “" + b.name + "”…");
-        grid.querySelectorAll(".cell").forEach(c => c.classList.remove("cur"));
-        cell.classList.add("cur");
-        refreshSoon();
-      } catch (e) {
-        toast(e.message || "That scene will not fit this verse");
-      }
-    };
-    try {
-      const r = await netFetch("/api/bg?i=" + b.i, null, 9000, 2);
-      if (r.ok) drawBits(cv, await r.arrayBuffer());
-    } catch (e) {}
-    await sleep(140);  // be kind to the ESP32 while the gallery fills in
+        const response = await netFetch("/api/bg?i=" + encodeURIComponent(scene.i), null, 5500, 1);
+        drawBits(canvas, await readBitmap(response));
+      } catch { missed = true; }
+      await sleep(100);
+    }
+    galleryBuilt = !missed;
+    feedback.textContent = missed ? "Some scene images couldn’t be loaded."
+      : cells.length ? "" : "The frame reported no scenes.";
+    $("#galleryRetry").hidden = !missed;
+  } catch {
+    feedback.textContent = "Scenes couldn’t be loaded.";
+    $("#galleryRetry").hidden = false;
+  } finally {
+    galleryBusy = false;
+    if (verseId !== lastVerseId && !$("#pg-gallery").hidden) buildGallery();
+  }
+}
+$("#galleryRetry").onclick = buildGallery;
+function markScene(index){
+  for (const cell of $("#bgGrid").children) {
+    const current = cell.dataset.index === String(index);
+    cell.classList.toggle("cur", current);
+    cell.setAttribute("aria-pressed", String(current));
   }
 }
 
 // ---------- Notes ----------
-$("#noteFrom").value = localStorage.getItem("gf_from") || "";
-$("#btnSendNote").onclick = async () => {
-  const text = $("#noteText").value.trim();
-  if (!text) return toast("Write a little something first");
-  const from = $("#noteFrom").value.trim();
-  localStorage.setItem("gf_from", from);
-  await post("/api/note", {text, from, minutes: +$("#noteMin").value});
-  $("#noteText").value = "";
-  toast("Sent — it's appearing now…");
-  refreshSoon();
+function storageRead(key, fallback){
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function storageWrite(key, value){
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
+const historyKey = "gf_local_note_history_v1";
+let noteHistory = [];
+try {
+  const saved = JSON.parse(storageRead(historyKey, "[]"));
+  if (Array.isArray(saved)) noteHistory = saved.filter(note => note && typeof note.id === "string" &&
+    typeof note.text === "string" && typeof note.from === "string" &&
+    Number.isFinite(note.minutes) && Number.isFinite(note.at)).slice(0, 20);
+} catch {}
+let previewData, previewRevision = 0, previewTimer, previewState = "empty", noteBusy = false, noteAction = null, draftId;
+$("#noteFrom").value = storageRead("gf_from", "");
+function noteDraft(){
+  return {text:$("#noteText").value, from:$("#noteFrom").value, minutes:+$("#noteMin").value};
+}
+function noteResult(message, error = false){
+  const result = $("#noteResult");
+  result.textContent = message;
+  result.toggleAttribute("data-error", error);
+}
+function syncNoteStatus(){
+  const note = status?.note;
+  const visible = note?.frame_active ?? (note?.active === true && status?.mode === "note");
+  $("#noteActive").textContent = !frameConnected ? "Current note status is unavailable."
+    : note?.active === true ? (visible
+      ? "The frame reports an active note." : "A note is active while the frame shows other content.")
+      : note?.active === false ? "The frame reports no active note." : "";
+  if (!noteAction || !frameConnected) return;
+  if (noteAction.kind === "send" && note?.id === noteAction.id && visible === true) {
+    noteResult("The frame reports this note on screen.");
+    noteAction = null;
+  } else if (noteAction.kind === "clear" && note?.active === false) {
+    noteResult("The frame reports no active note.");
+    noteAction = null;
+  }
+}
+function renderNoteHistory(){
+  const list = $("#noteHistory");
+  list.replaceChildren();
+  $("#noteHistoryClear").hidden = !noteHistory.length;
+  for (const note of noteHistory) {
+    const item = document.createElement("li");
+    const meta = document.createElement("div");
+    meta.className = "field-hint";
+    meta.textContent = [new Date(note.at).toLocaleString(), note.from, "Accepted by frame"].filter(Boolean).join(" · ");
+    const copy = document.createElement("p");
+    copy.textContent = note.text;
+    const reuse = document.createElement("button");
+    reuse.type = "button";
+    reuse.className = "btn ghost small";
+    reuse.textContent = "Use again";
+    reuse.onclick = () => {
+      if (noteBusy || (noteDraft().text.trim() && !confirm("Replace your current draft with this note?"))) return;
+      $("#noteText").value = note.text;
+      $("#noteFrom").value = note.from;
+      $("#noteMin").value = String(note.minutes);
+      updateNoteDraft();
+      $("#noteText").focus();
+    };
+    item.append(meta, copy);
+    if (typeof note.preview === "string" && note.preview.startsWith("data:image/png;base64,") && note.preview.length < 80000) {
+      const image = document.createElement("img");
+      image.src = note.preview;
+      image.alt = "Saved frame preview";
+      image.className = "saved-note-preview";
+      image.width = 400;
+      image.height = 300;
+      image.loading = "lazy";
+      item.append(image);
+    }
+    item.append(reuse);
+    list.appendChild(item);
+  }
+}
+function saveNoteHistory(){
+  const saved = storageWrite(historyKey, JSON.stringify(noteHistory));
+  $("#noteHistoryHint").textContent = saved ? "Notes you send from this browser appear here."
+    : "Browser storage is unavailable. History lasts until you close this page.";
+  renderNoteHistory();
+}
+$("#noteHistoryClear").onclick = () => {
+  if (!confirm("Clear the note history on this browser?")) return;
+  noteHistory = [];
+  saveNoteHistory();
+};
+renderNoteHistory();
+
+function showPreview(state, message, canRetry = false){
+  previewState = state;
+  $("#notePreviewShell").classList.toggle("canvas-empty", state !== "ready");
+  $("#notePreviewStatus").textContent = message;
+  $("#notePreviewRetry").hidden = !canRetry;
+  $("#btnSendNote").disabled = noteBusy || state === "invalid" || state === "loading";
+}
+function updateNoteDraft(){
+  draftId = undefined;
+  noteAction = null;
+  noteResult("");
+  scheduleNotePreview();
+}
+function scheduleNotePreview(){
+  const draft = noteDraft();
+  previewData = undefined;
+  const revision = ++previewRevision;
+  clearTimeout(previewTimer);
+  $("#noteCount").textContent = [...draft.text].length + " characters";
+  if (!draft.text.trim()) return showPreview("empty", "Write a message to see how it will look.");
+  if (new TextEncoder().encode(draft.text).length > 300 || new TextEncoder().encode(draft.from).length > 80)
+    return showPreview("invalid", "Shorten your note or signature to fit the frame.");
+  showPreview("loading", "Preparing a preview from the frame…");
+  previewTimer = setTimeout(async () => {
+    try {
+      const response = await post("/api/note/preview", draft, {binary:true, timeout:6000});
+      if (!(response instanceof Response)) {
+        const invalid = new Error("The frame did not return a preview.");
+        invalid.responseStatus = 422;
+        throw invalid;
+      }
+      if (response.headers.get("content-type")?.includes("text/html")) {
+        if (revision === previewRevision) showPreview("unavailable", "Preview requires newer frame firmware. You can still send this note.");
+        return;
+      }
+      const bitmap = await readBitmap(response);
+      if (revision !== previewRevision) return;
+      drawBits($("#notePreview"), bitmap);
+      previewData = $("#notePreview").toDataURL("image/png");
+      showPreview("ready", "Exact layout rendered by your frame.");
+    } catch (error) {
+      if (revision !== previewRevision) return;
+      if (error.responseStatus === 422) {
+        showPreview("invalid", error.message);
+      } else if (error.unsupported || [404,405,501].includes(error.responseStatus)) {
+        showPreview("unavailable", "Preview requires newer frame firmware. You can still send this note.");
+      } else {
+        showPreview("unavailable", "Preview unavailable. Retry, or send the note for the frame to validate.", true);
+      }
+    }
+  }, 280);
+}
+$("#notePreviewRetry").onclick = scheduleNotePreview;
+$("#noteEmoji").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || noteBusy) return;
+  const input = $("#noteText");
+  input.setRangeText(button.textContent, input.selectionStart, input.selectionEnd, "end");
+  input.focus();
+  updateNoteDraft();
+};
+["#noteText", "#noteFrom", "#noteMin"].forEach(selector => {
+  $(selector).addEventListener("input", updateNoteDraft);
+});
+function setNoteBusy(busy){
+  noteBusy = busy;
+  ["#noteText", "#noteFrom", "#noteMin", "#btnClearNote"].forEach(selector => $(selector).disabled = busy);
+  $("#btnSendNote").disabled = busy || previewState === "invalid" || previewState === "loading";
+}
+$("#noteForm").onsubmit = async (event) => {
+  event.preventDefault();
+  if (noteBusy || previewState === "invalid" || previewState === "loading") return;
+  const draft = noteDraft();
+  if (!draft.text.trim()) {
+    noteResult("Write a message first.", true);
+    $("#noteText").focus();
+    return;
+  }
+  draftId ??= "n-" + Array.from(crypto.getRandomValues(new Uint8Array(12)), byte =>
+    byte.toString(16).padStart(2, "0")).join("");
+  setNoteBusy(true);
+  noteResult("Sending to the frame…");
+  try {
+    const preview = previewData;
+    await post("/api/note", {...draft, id:draftId});
+    noteHistory = [{...draft, id:draftId, preview, at:Date.now()}, ...noteHistory].slice(0, 20);
+    saveNoteHistory();
+    storageWrite("gf_from", draft.from);
+    noteAction = {kind:"send", id:draftId};
+    draftId = undefined;
+    $("#noteText").value = "";
+    scheduleNotePreview();
+    noteResult(typeof status?.note?.id === "string"
+      ? "Frame accepted the note. Waiting for its screen status."
+      : "Frame accepted the note. Display is unconfirmed.");
+    refreshSoon();
+  } catch (error) {
+    noteResult(error.responseStatus || error.unsupported ? error.message
+      : "The frame hasn’t confirmed receipt. Your draft is ready to retry.", true);
+    if (error.responseStatus === 422) showPreview("invalid", error.message);
+  } finally {
+    setNoteBusy(false);
+  }
 };
 $("#btnClearNote").onclick = async () => {
-  await post("/api/note/clear", {});
-  toast("Note dismissed");
-  refreshSoon();
+  if (noteBusy) return;
+  setNoteBusy(true);
+  noteResult("Requesting dismissal…");
+  try {
+    await post("/api/note/clear", {});
+    noteAction = {kind:"clear"};
+    noteResult("Frame accepted the dismissal request.");
+    refreshSoon();
+  } catch (error) {
+    noteResult(requestMessage(error), true);
+  } finally {
+    setNoteBusy(false);
+  }
 };
 
 // ---------- Settings ----------
@@ -645,10 +1167,13 @@ function hourOptions(sel, val){
   }
 }
 function fillSettings(){
-  if (!status) return;
+  if (!status?.settings) return;
+  settingsInitialized = true;
   const s = status.settings;
   $("#sVerse").value = s.verse_min; $("#lblVerse").textContent = s.verse_min + " min";
   $("#sIdle").value = s.idle_min; $("#lblIdle").textContent = s.idle_min + " min";
+  $("#sSpotify").checked = s.spotify_on !== false;
+  $("#sSpotify").disabled = typeof s.spotify_on !== "boolean";
   $("#sProg").value = s.progress_s;
   $("#lblProg").textContent = s.progress_s ? "every " + s.progress_s + "s" : "off (calm)";
   $("#sLyrics").checked = !!s.lyrics_on;
@@ -658,130 +1183,243 @@ function fillSettings(){
   hourOptions($("#sQs"), s.quiet_start);
   hourOptions($("#sQe"), s.quiet_end);
   $("#sName").value = s.her_name;
-  const d = status.device;
-  const lx = status.lyrics || {};
-  const lstate = lx.on ? (lx.state || "unknown") : "off";
-  $("#devInfo").innerHTML = `
-    <div class="kv"><span>Bible</span><b>${d.verses} verses · ${d.translation}</b></div>
-    <div class="kv"><span>Favorites</span><b>${d.favs}</b></div>
-    <div class="kv"><span>Scenes</span><b>${d.bgs}</b></div>
-    <div class="kv"><span>Spotify</span><b>${({ok:"linked ✓",failed:"credentials rejected ✕",none:"not linked",unknown:"linking…"})[d.spotify_link] || (d.spotify_ok ? "linked ✓" : "not linked")}</b></div>
-    <div class="kv"><span>Lyrics</span><b>${lstate} · ${lx.lines || 0} lines · ${lx.route || "none"} ${lx.reason || ""} · HTTP ${lx.http || 0} · ${lx.len || 0}/${lx.clen ?? 0} B</b></div>
-    <div class="kv"><span>Wi-Fi signal</span><b>${d.rssi} dBm</b></div>
-    <div class="kv"><span>Screen refreshes</span><b>${d.refreshes}</b></div>
-    <div class="kv"><span>Awake for</span><b>${Math.floor(d.uptime_s/3600)}h ${Math.floor(d.uptime_s%3600/60)}m</b></div>`;
+  renderDeviceDetails();
 }
+function renderDeviceDetails(){
+  $("#spotifyStatus").textContent = frameConnected ? spotifySummary(status) : "Spotify status unavailable";
+  if (!status) return;
+  const d = status.device;
+  const track = status.track || {};
+  const lyrics = status.lyrics || {};
+  const source = typeof d.spotify_saved_override === "boolean"
+    ? (d.spotify_saved_override ? "Saved account" : "Firmware account") : "";
+  const playback = [spotifySummary(status), source, track.device, track.device_type,
+    track.shuffle ? "Shuffle on" : ""].filter(Boolean).join(" · ");
+  const rows = [
+    ["Bible", [d.verses == null ? "" : d.verses + " verses", d.translation].filter(Boolean).join(" · ")],
+    ["Favorites", d.favs], ["Scenes", d.bgs], ["Spotify", playback],
+    ["Lyrics", lyrics.on ? [lyrics.state, lyrics.lines == null ? "" : lyrics.lines + " lines",
+      lyrics.route, lyrics.reason, lyrics.http ? "HTTP " + lyrics.http : "",
+      lyrics.len == null ? "" : lyrics.len + "/" + (lyrics.clen ?? 0) + " B"].filter(Boolean).join(" · ") : "Off"],
+    ["Wi-Fi signal", d.rssi == null ? "" : d.rssi + " dBm"],
+    ["Screen refreshes", d.refreshes],
+    ["Awake for", d.uptime_s == null ? "" : Math.floor(d.uptime_s / 3600) + "h " + Math.floor(d.uptime_s % 3600 / 60) + "m"]
+  ];
+  $("#devInfo").innerHTML = (frameConnected ? "" : '<p class="muted">Last reported frame details</p>') +
+    rows.map(([label, value]) => '<div class="kv"><span>' + escapeHtml(label) + '</span><b>' +
+      escapeHtml(value ?? "—") + '</b></div>').join("");
+}
+$("#rhythm").addEventListener("input", () => { settingsDirty = true; });
 $("#sVerse").oninput = e => $("#lblVerse").textContent = e.target.value + " min";
 $("#sIdle").oninput = e => $("#lblIdle").textContent = e.target.value + " min";
 $("#sProg").oninput = e => $("#lblProg").textContent =
   +e.target.value ? "every " + e.target.value + "s" : "off (calm)";
 $("#sLead").oninput = e => $("#lblLead").textContent =
   (+e.target.value >= 0 ? "+" : "") + e.target.value + " ms";
-$("#btnSaveSettings").onclick = async () => {
-  const b = $("#btnSaveSettings"); b.disabled = true;
-  const oldText = b.textContent;
-  b.textContent = "Saving...";
+bindAction("#btnSaveSettings", async () => {
+  if (!settingsInitialized) return toast("Wait for the frame to report its settings.");
+  const fields = Array.from($("#rhythm").querySelectorAll("input,select"));
+  const want = settingsPayload();
+  fields.forEach(field => { field.disabled = true; });
   try {
-    const want = settingsPayload();
     await post("/api/settings", want);
     const confirmed = await refreshStatus();
-    if (confirmed) fillSettings();
-    toast(settingsMatch(want, status?.settings)
-      ? "Saved and confirmed ✓"
-      : "Saved — frame adjusted the values");
-  } catch (e) {
-    toast("Couldn't reach the frame — try again");
-  } finally {
-    b.disabled = false;
-    b.textContent = oldText;
-  }
-};
-$("#btnForce").onclick = async () => {
-  await post("/api/refresh", {});
-  toast("Re-inking…");
-  refreshSoon();
-};
-$("#btnWifi").onclick = async () => {
-  if (!confirm("Restart the frame into Wi-Fi setup?\n\nYou'll then join the "
-    + "'GraceFrame-Setup' network to choose a Wi-Fi. Your verses, scenes and "
-    + "the Spotify link are kept.")) return;
-  // The frame answers with JSON, then reboots into the portal (the connection
-  // drops). If the fetch throws, it's already rebooting = success. But OLD
-  // firmware without this endpoint just serves the HTML page (200), so a
-  // non-JSON reply means "endpoint missing -> flash the new firmware first".
-  try {
-    const r = await fetch("/api/wifi/forget", {method:"POST",
-      headers:{"Content-Type":"application/json"}, body:"{}"});
-    if (!(r.headers.get("content-type") || "").includes("json")) {
-      toast("Update the frame's firmware first — then this button works");
-      return;
+    if (confirmed) {
+      settingsDirty = false;
+      fillSettings();
     }
-  } catch (e) { /* connection dropped = it's rebooting into setup = success */ }
-  toast("Restarting into setup — join 'GraceFrame-Setup' Wi-Fi in ~15s");
-};
-$("#btnSp").onclick = async () => {
-  $("#btnSp").disabled = true;
-  toast("Checking with Spotify…");
-  try {
-    // The frame verifies the credentials with Spotify before replying, so this
-    // response already reflects whether they work.
-    await post("/api/spotify", {id: $("#spId").value.trim(),
-      secret: $("#spSecret").value.trim(), refresh: $("#spRefresh").value.trim()});
-    $("#spId").value = $("#spSecret").value = $("#spRefresh").value = "";
-    await refreshStatus(); fillSettings();
-    const lk = status?.device?.spotify_link;
-    toast(lk === "ok" ? "Spotify linked ✓"
-        : lk === "failed" ? "Spotify rejected those credentials — re-check them"
-        : "Saved — checking the connection…");
-  } catch (e) {
-    toast("Couldn't reach the frame");
+    toast(!confirmed ? "Frame accepted changes. Couldn’t verify the saved settings."
+      : settingsMatch(want, status.settings) ? "Settings saved and confirmed."
+      : "The frame returned different settings. Review the values shown.");
   } finally {
-    $("#btnSp").disabled = false;
-    // a couple of follow-ups in case it was still verifying
-    [2500, 6000].forEach(t => setTimeout(() => { refreshStatus().then(fillSettings); }, t));
+    fields.forEach(field => { field.disabled = false; });
+    $("#sSpotify").disabled = typeof status?.settings?.spotify_on !== "boolean";
   }
-};
-$("#btnSpRevert").onclick = async () => {
-  $("#btnSpRevert").disabled = true;
-  try {
-    await post("/api/spotify/revert", {});
-    await refreshStatus(); fillSettings();
-    toast("Back to saved Spotify ✓");
-  } catch (e) {
-    toast("Couldn't reach the frame");
-  } finally {
-    $("#btnSpRevert").disabled = false;
-  }
-};
-
-// ---------- navigation ----------
-document.querySelectorAll("nav button").forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll("nav button").forEach(x =>
-      x.classList.toggle("on", x === b));
-    document.querySelectorAll(".page").forEach(p =>
-      p.classList.toggle("on", p.id === "pg-" + b.dataset.pg));
-    if (b.dataset.pg === "gallery") buildGallery();
-    if (b.dataset.pg === "verses" && !$("#vList").children.length) loadVerses(true);
-    if (b.dataset.pg === "settings") fillSettings();
-  };
 });
+bindAction("#btnForce", async () => {
+  await post("/api/refresh", {});
+  toast("Screen refresh requested.");
+  refreshSoon();
+});
+bindAction("#btnWifi", async () => {
+  if (!confirm("Restart the frame into Wi-Fi setup? Join GraceFrame-Setup to choose a network.")) return;
+  await post("/api/wifi/forget", {});
+  toast("Frame accepted setup restart. Look for GraceFrame-Setup on Wi-Fi.");
+});
+function bindSpotifyAction(selector, path, getPayload){
+  const trigger = $(selector);
+  const buttons = ["#btnSp", "#btnSpRevert", "#btnSpFirmware"].map(id => $(id));
+  trigger.onclick = async () => {
+    const credentials = ["#spId", "#spSecret", "#spRefresh"].map(id => $(id));
+    const payload = getPayload(credentials);
+    if (payload === null) return;
+    buttons.concat(credentials).forEach(control => { control.disabled = true; });
+    $("#spotifyStatus").textContent = "Sending Spotify settings to the frame…";
+    try {
+      await post(path, payload);
+      if (selector === "#btnSp") credentials.forEach(field => { field.value = ""; });
+      const confirmed = await refreshStatus();
+      toast(confirmed ? "Spotify settings accepted. " + spotifySummary(status) + "."
+        : "Spotify settings accepted. Status confirmation is unavailable.");
+      refreshSoon();
+    } catch (error) {
+      const message = error.unsupported ? error.message : error.responseStatus
+        ? "The frame rejected the Spotify request (HTTP " + error.responseStatus + ")."
+        : "Couldn’t confirm the Spotify request. Check the frame connection.";
+      $("#spotifyStatus").textContent = message;
+      toast(message);
+    } finally {
+      buttons.concat(credentials).forEach(control => { control.disabled = false; });
+    }
+  };
+}
+bindSpotifyAction("#btnSp", "/api/spotify", ([id, secret, refresh]) => {
+  const payload = {id:id.value.trim(), secret:secret.value.trim(), refresh:refresh.value.trim()};
+  if (Object.values(payload).some(Boolean)) return payload;
+  toast("Enter a Spotify credential to update.");
+  id.focus();
+  return null;
+});
+bindSpotifyAction("#btnSpRevert", "/api/spotify/revert", () => ({}));
+bindSpotifyAction("#btnSpFirmware", "/api/spotify/firmware", () =>
+  confirm("Switch to the firmware Spotify account? This clears the saved override.") ? {} : null);
 
-// ---------- lifecycle ----------
+// ---------- Software updates ----------
+const updatePhases = {
+  disabled:"Updates unavailable", idle:"Ready", checking:"Checking for updates", available:"Update available",
+  up_to_date:"Up to date", no_update:"Up to date", downloading:"Downloading update",
+  installing:"Installing update", verifying:"Verifying update", staged:"Update staged",
+  rebooting:"Restarting", restarting:"Restarting", trial:"Verifying this software after restart",
+  confirmed:"Update confirmed", rejected:"Update rejected", rolled_back:"Previous software restored",
+  cancelled:"Update canceled", failed:"Update failed", error:"Update failed"
+};
+const pendingPhases = new Set(["checking","downloading","installing","verifying","restarting","rebooting","trial"]);
+const staleUpdateMessage = "Couldn’t read update status. Showing the last report.";
+let updateStatus, updateRequest, updateBusy = false, updateIssue = "", updateReachable = false;
+function renderUpdate(){
+  const panel = $("#otaStatus");
+  panel.hidden = !updateStatus;
+  if (panel.hidden) return;
+  const {phase, percent, sequence, version, release_sequence, message, trial, auto, auto_enabled} = updateStatus;
+  const working = pendingPhases.has(phase) || trial === true;
+  const canInstall = phase === "staged" || phase === "available";
+  const automatic = typeof auto_enabled === "boolean" ? auto_enabled : auto;
+  $("#otaMessage").textContent = updateIssue || (updateBusy ? "Sending update request…"
+    : [updatePhases[phase] || "Update status reported", typeof message === "string" ? message : ""].filter(Boolean).join(" · "));
+  $("#otaVersion").textContent = [
+    version ? "Version " + version : "",
+    Number.isFinite(sequence) && sequence > 0 ? "Release " + sequence : "",
+    Number.isFinite(release_sequence) && release_sequence > 0 ? "Available release " + release_sequence : "",
+    trial === true ? "Trial software" : ""
+  ].filter(Boolean).join(" · ");
+  const progress = $("#otaProgress");
+  progress.hidden = !working || !Number.isFinite(percent);
+  progress.value = Math.min(100, Math.max(0, Number(percent) || 0));
+  $("#otaCheck").disabled = updateBusy || !updateReachable || working || phase === "disabled" || phase === "staged";
+  $("#otaCancel").hidden = !["checking", "downloading", "staged"].includes(phase);
+  $("#otaCancel").disabled = updateBusy || !updateReachable;
+  $("#otaInstall").hidden = !canInstall;
+  $("#otaInstall").disabled = updateBusy || !updateReachable || working;
+  $("#otaAutoLabel").hidden = typeof automatic !== "boolean";
+  $("#otaAuto").checked = automatic === true;
+  $("#otaAuto").disabled = updateBusy || !updateReachable || working || phase === "disabled";
+}
+function refreshUpdate(){
+  if (updateRequest) return updateRequest;
+  updateRequest = (async () => {
+    try {
+      const report = await api("/api/update", null, {tries:1, timeout:4500});
+      if (typeof report?.phase !== "string") throw new Error("Invalid update status.");
+      updateStatus = report;
+      updateReachable = true;
+      return true;
+    } catch {
+      updateReachable = false;
+      return false;
+    } finally {
+      updateRequest = null;
+      if (!updateReachable && updateStatus && !updateIssue) updateIssue = staleUpdateMessage;
+      if (updateReachable && updateIssue === staleUpdateMessage) updateIssue = "";
+      renderUpdate();
+    }
+  })();
+  return updateRequest;
+}
+async function updateAction(action, body){
+  if (updateBusy) return;
+  updateBusy = true;
+  updateIssue = "";
+  renderUpdate();
+  try {
+    await post("/api/update/" + action, body, {timeout:8000});
+    if (updateRequest) await updateRequest;
+    if (!await refreshUpdate()) updateIssue = staleUpdateMessage;
+  } catch (error) {
+    updateIssue = requestMessage(error);
+  } finally {
+    updateBusy = false;
+    renderUpdate();
+  }
+}
+$("#otaCheck").onclick = () => updateAction("check", {});
+$("#otaCancel").onclick = () => updateAction("cancel", {});
+$("#otaInstall").onclick = () => {
+  if (confirm("Install the available update? The frame may restart.")) updateAction("install", {});
+};
+$("#otaAuto").onchange = event => updateAction("auto", {enabled:event.target.checked});
+
+// ---------- Navigation ----------
+const pages = Array.from(document.querySelectorAll(".page"));
+const tabs = Array.from(document.querySelectorAll("nav button"));
+function showPage(id, moveFocus = false){
+  const selected = tabs.find(tab => tab.dataset.pg === id) || tabs[0];
+  for (const tab of tabs) {
+    tab.classList.toggle("on", tab === selected);
+    if (tab === selected) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+  for (const page of pages) {
+    page.hidden = page.id !== "pg-" + selected.dataset.pg;
+    page.classList.toggle("on", !page.hidden);
+  }
+  const page = $("#pg-" + selected.dataset.pg);
+  if (moveFocus) {
+    const heading = page.querySelector("h1");
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+  }
+  if (id === "gallery") buildGallery();
+  if (id === "verses" && !verseReady) loadVerses(true);
+  if (id === "settings") {
+    if (!settingsDirty) fillSettings();
+    renderDeviceDetails();
+    refreshUpdate();
+  }
+  tick();
+}
+for (const tab of tabs) tab.onclick = () => {
+  if (location.hash !== "#" + tab.dataset.pg) history.pushState(null, "", "#" + tab.dataset.pg);
+  showPage(tab.dataset.pg, true);
+};
+window.addEventListener("popstate", () => showPage(location.hash.slice(1), true));
+
 async function tick(){
   if (document.hidden || tickBusy) return;
   tickBusy = true;
   try {
-    const ok = await refreshStatus();
-    if (ok) await refreshMirror();
+    const online = await refreshStatus();
+    if (online && !$("#pg-now").hidden) await refreshMirror();
+    if (!$("#pg-settings").hidden) await refreshUpdate();
   } finally {
     tickBusy = false;
   }
 }
+showPage(location.hash.slice(1) || "now");
 tick();
 setInterval(tick, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
 </body>
 </html>

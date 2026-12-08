@@ -5,6 +5,8 @@
 #include "spotify.h"
 #include "lyrics.h"
 #include "render.h"
+#include "note_render.h"
+#include "ota.h"
 #include "epaper.h"
 #include "netmgr.h"
 #include "config.h"
@@ -14,9 +16,15 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+#include <esp_mac.h>
+#include <mbedtls/sha256.h>
 #include <time.h>
+#include <memory>
+#include <new>
 
 static WebServer server(80);
+
+extern void spotifyUiReset();
 
 static void sendJson(JsonDocument& doc) {
   String out;
@@ -46,6 +54,30 @@ static const char* modeName(Mode m) {
 }
 
 // ----------------------------------------------------------- handlers
+extern bool installDefaultsReady();
+
+static void hInstallCheck() {
+  uint8_t mac[6];
+  uint8_t digest[32];
+  if (esp_read_mac(mac, ESP_MAC_BASE) != ESP_OK ||
+      mbedtls_sha256(mac, sizeof mac, digest, 0) != 0) {
+    server.send(503, "text/plain", "Identity unavailable");
+    return;
+  }
+  char identity[33];
+  for (size_t i = 0; i < 16; ++i) snprintf(identity + i * 2, 3, "%02x", digest[i]);
+  JsonDocument doc;
+  doc["identity"] = identity;
+  doc["version"] = otaVersion();
+  doc["sequence"] = otaStatus().runningSequence;
+  doc["defaults_ready"] = installDefaultsReady();
+  doc["backgrounds"] = bgsCount();
+  doc["verses"] = versesCount();
+  doc["refreshes"] = epdRefreshCount();
+  doc["wireless_ready"] = otaConfigured();
+  sendJson(doc);
+}
+
 static void hStatus() {
   JsonDocument doc;
   doc["mode"] = modeName(app.mode);
@@ -75,6 +107,11 @@ static void hStatus() {
   jt["title"] = app.trackTitle;
   jt["artist"] = app.trackArtist;
   jt["album"] = app.trackAlbum;
+  jt["device"] = app.trackDeviceName;
+  jt["device_type"] = app.trackDeviceType;
+  jt["device_active"] = app.trackDeviceActive;
+  jt["device_volume"] = app.trackDeviceVolume;
+  jt["shuffle"] = app.trackShuffle;
   jt["playing"] = app.trackPlaying;
   jt["progress"] = app.trackProgress;
   jt["duration"] = app.trackDuration;
@@ -83,6 +120,8 @@ static void hStatus() {
   jn["active"] = app.note.active;
   jn["text"] = app.note.text;
   jn["from"] = app.note.from;
+  jn["id"] = app.note.id;
+  jn["frame_active"] = app.mode == MODE_NOTE && app.note.active;
 
   JsonObject jl = doc["lyrics"].to<JsonObject>();
   jl["on"] = settings.lyricsOn;
@@ -104,6 +143,7 @@ static void hStatus() {
   JsonObject js = doc["settings"].to<JsonObject>();
   js["verse_min"] = settings.verseMin;
   js["idle_min"] = settings.idleMin;
+  js["spotify_on"] = settings.spotifyOn;
   js["progress_s"] = settings.progressS;
   js["lyric_lead_ms"] = settings.lyricLeadMs;
   js["quiet_start"] = settings.quietStart;
@@ -121,6 +161,7 @@ static void hStatus() {
   jd["bgs"] = bgsCount();
   jd["translation"] = versesTranslation();
   jd["spotify_ok"] = spotifyConfigured();
+  jd["spotify_saved_override"] = spotifyHasSavedOverride();
   switch (spotifyLinkState()) {
     case SP_LINK_OK:     jd["spotify_link"] = "ok"; break;
     case SP_LINK_FAILED: jd["spotify_link"] = "failed"; break;
@@ -266,13 +307,10 @@ static void hBgs() {
 
 static void hBgBin() {
   int i = server.arg("i").toInt();
-  char path[24];
-  snprintf(path, sizeof(path), "/bg/%03d.bin", i);
-  File f = LittleFS.open(path, "r");
-  if (!f) { server.send(404, "text/plain", "no bg"); return; }
-  server.sendHeader("Cache-Control", "max-age=86400");
-  server.streamFile(f, "application/octet-stream");
-  f.close();
+  std::unique_ptr<uint8_t[]> bits(new (std::nothrow) uint8_t[BG_BYTES]);
+  if (!bits || !bgsLoad(i, bits.get())) { server.send(404, "text/plain", "no bg"); return; }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send_P(200, "application/octet-stream", reinterpret_cast<const char*>(bits.get()), BG_BYTES);
 }
 
 static void hBgShow() {
@@ -296,19 +334,42 @@ static void hBgShow() {
   sendOk();
 }
 
-static void hNote() {
+static void noteResponse(bool previewOnly) {
   JsonDocument doc;
-  if (!readBody(doc) || !doc["text"].as<String>().length()) {
-    server.send(400, "application/json", "{\"err\":\"text required\"}");
+  if (!server.hasArg("plain") || server.arg("plain").length() > 4096 ||
+      !readBody(doc) || !doc["text"].is<const char*>()) {
+    server.send(400, "application/json", "{\"err\":\"Write a note first.\"}");
     return;
   }
-  String text = doc["text"].as<String>();
-  if (text.length() > 300) text = text.substring(0, 300);
+  const String text = doc["text"] | "";
+  const String from = doc["from"] | "";
+  const String id = doc["id"] | "";
+  const int minutes = doc["minutes"] | 30;
+  if (minutes < 0 || minutes > 1440 || id.length() > 64) {
+    server.send(422, "application/json", "{\"err\":\"Invalid note duration or ID.\"}");
+    return;
+  }
+  // Use a separate canvas: previewing a draft must never change /api/screen
+  // or the buffer that subsequent partial panel refreshes depend on.
+  GFXcanvas1 preview(SCREEN_W, SCREEN_H);
+  if (const char* error = renderNotePreview(preview, text, from)) {
+    JsonDocument out;
+    out["err"] = error;
+    String body;
+    serializeJson(out, body);
+    server.send(422, "application/json", body);
+    return;
+  }
+  if (previewOnly) {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "application/octet-stream",
+                  (const char*)preview.getBuffer(), BG_BYTES);
+    return;
+  }
   app.pending.note.text = text;
-  app.pending.note.from = doc["from"] | "";
-  int minutes = doc["minutes"] | 30;
-  app.pending.note.until =
-      minutes > 0 ? millis() + (uint32_t)minutes * 60000UL : 0;
+  app.pending.note.from = from;
+  app.pending.note.id = id;
+  app.pending.note.until = minutes > 0 ? millis() + uint32_t(minutes) * 60000UL : 0;
   app.pending.newNote = true;
   sendOk();
 }
@@ -322,6 +383,7 @@ static void hSettingsGet() {
   JsonDocument doc;
   doc["verse_min"] = settings.verseMin;
   doc["idle_min"] = settings.idleMin;
+  doc["spotify_on"] = settings.spotifyOn;
   doc["progress_s"] = settings.progressS;
   doc["lyric_lead_ms"] = settings.lyricLeadMs;
   doc["quiet_start"] = settings.quietStart;
@@ -334,10 +396,13 @@ static void hSettingsGet() {
 static void hSettingsPost() {
   JsonDocument doc;
   if (!readBody(doc)) { server.send(400, "text/plain", "bad body"); return; }
+  bool spotifyWasOn = settings.spotifyOn;
   if (!doc["verse_min"].isNull())
     settings.verseMin = constrain(doc["verse_min"].as<int>(), 2, 240);
   if (!doc["idle_min"].isNull())
     settings.idleMin = constrain(doc["idle_min"].as<int>(), 1, 60);
+  if (!doc["spotify_on"].isNull())
+    settings.spotifyOn = doc["spotify_on"].as<bool>();
   if (!doc["progress_s"].isNull())
     settings.progressS = constrain(doc["progress_s"].as<int>(), 0, 120);
   if (!doc["lyric_lead_ms"].isNull())
@@ -351,6 +416,7 @@ static void hSettingsPost() {
   if (!doc["her_name"].isNull())
     settings.herName = doc["her_name"].as<String>();
   settings.save();
+  if (spotifyWasOn != settings.spotifyOn) spotifyUiReset();
   sendOk();
 }
 
@@ -358,12 +424,12 @@ static void hSpotifyCreds() {
   JsonDocument doc;
   if (!readBody(doc)) { server.send(400, "text/plain", "bad body"); return; }
   spotifySetCreds(doc["id"] | "", doc["secret"] | "", doc["refresh"] | "");
+  spotifyUiReset();
   sendOk();
 }
 
-// Temporarily run the frame on a DIFFERENT Spotify account for testing, WITHOUT
-// saving it — the account already in flash is never overwritten. Reports whether
-// the creds linked. A reboot, or POST /api/spotify/revert, restores the saved one.
+// Test a DIFFERENT Spotify account without saving or leaving the live frame on
+// that account. The saved account is restored before this handler returns.
 static void hSpotifyTestLive() {
   JsonDocument doc;
   if (!readBody(doc)) { server.send(400, "text/plain", "bad body"); return; }
@@ -376,11 +442,13 @@ static void hSpotifyTestLive() {
     return;
   }
   spotifySetCredsTemp(id, secret, refresh);
+  int testLink = spotifyLinkState();
   JsonDocument out;
-  out["link"] = spotifyLinkState() == SP_LINK_OK ? "ok"
-                : spotifyLinkState() == SP_LINK_FAILED ? "failed" : "unknown";
-  out["temporary"] = true;
-  if (spotifyLinkState() == SP_LINK_OK) {
+  out["link"] = testLink == SP_LINK_OK ? "ok"
+                : testLink == SP_LINK_FAILED ? "failed" : "unknown";
+  out["temporary"] = false;
+  out["restored_saved"] = true;
+  if (testLink == SP_LINK_OK) {
     Track t;
     int r = spotifyPoll(t);
     out["poll"] = r == SP_OK ? "ok"
@@ -397,11 +465,20 @@ static void hSpotifyTestLive() {
       jt["duration"] = t.duration;
     }
   }
+  spotifyRevertToSaved();
+  spotifyUiReset();
   sendJson(out);
 }
 
 static void hSpotifyRevert() {
   spotifyRevertToSaved();
+  spotifyUiReset();
+  sendOk();
+}
+
+static void hSpotifyFirmware() {
+  spotifyUseFirmwareCreds();
+  spotifyUiReset();
   sendOk();
 }
 
@@ -417,7 +494,70 @@ static void hWifiForget() {
   ESP.restart();         // reboots straight into "choose your Wi-Fi" mode
 }
 
+extern bool updateAutoEnabled();
+extern bool saveUpdateAuto(bool enabled);
+
+static void updateStatus() {
+  const OtaStatus status = otaStatus();
+  static const char* const phase[] = {"disabled", "idle", "checking", "downloading",
+    "staged", "up_to_date", "cancelled", "failed", "restarting", "trial"};
+  JsonDocument doc;
+  doc["configured"] = otaConfigured();
+  doc["phase"] = phase[static_cast<unsigned>(status.phase)];
+  doc["percent"] = status.percent;
+  doc["sequence"] = status.runningSequence;
+  doc["release_sequence"] = status.releaseSequence;
+  doc["version"] = otaVersion();
+  doc["message"] = status.message;
+  doc["trial"] = status.phase == OtaPhase::Trial;
+  doc["auto"] = updateAutoEnabled();
+  sendJson(doc);
+}
+
+static void updateCommand(bool (*action)()) {
+  // Restrict mutation to JSON callers. Cross-origin browsers would need a CORS
+  // preflight, which this server never authorizes.
+  JsonDocument body;
+  if (!readBody(body) || !server.header("Content-Type").startsWith("application/json")) {
+    server.send(415, "application/json", "{\"err\":\"JSON required.\"}");
+    return;
+  }
+  if (!action()) {
+    server.send(409, "application/json", "{\"err\":\"The frame cannot do that right now.\"}");
+    return;
+  }
+  sendOk();
+}
+
+static bool setUpdateAuto() {
+  JsonDocument doc;
+  return readBody(doc) && doc["enabled"].is<bool>() &&
+         saveUpdateAuto(doc["enabled"].as<bool>());
+}
+
+static void serveAppAsset(const char* path, const char* type) {
+  OtaAsset asset;
+  server.sendHeader("Cache-Control", "no-store");
+  if (otaAsset(path, asset)) {
+    server.send_P(200, asset.contentType, reinterpret_cast<const char*>(asset.data), asset.size);
+    return;
+  }
+  if (!otaAssetsBundled()) {
+    File file = LittleFS.open(path, "r");
+    if (file) {
+      server.streamFile(file, type);
+      file.close();
+      return;
+    }
+  }
+  server.send(404, "text/plain", "App asset unavailable");
+}
+
 static void hIndex() {
+  if (otaAssetsBundled()) {
+    serveAppAsset("/www/index.html", "text/html");
+    return;
+  }
   File f = LittleFS.open("/www/index.html", "r");
   if (!f) {
     server.send(200, "text/html",
@@ -431,6 +571,7 @@ static void hIndex() {
 
 void webBegin() {
   server.on("/api/status", HTTP_GET, hStatus);
+  server.on("/api/install-check", HTTP_GET, hInstallCheck);
   server.on("/api/screen", HTTP_GET, hScreen);
   server.on("/api/verse/next", HTTP_POST, hVerseNext);
   server.on("/api/verse/show", HTTP_POST, hVerseShow);
@@ -441,21 +582,31 @@ void webBegin() {
   server.on("/api/bgs", HTTP_GET, hBgs);
   server.on("/api/bg", HTTP_GET, hBgBin);
   server.on("/api/bg/show", HTTP_POST, hBgShow);
-  server.on("/api/note", HTTP_POST, hNote);
+  server.on("/api/note", HTTP_POST, [] { noteResponse(false); });
+  server.on("/api/note/preview", HTTP_POST, [] { noteResponse(true); });
   server.on("/api/note/clear", HTTP_POST, hNoteClear);
   server.on("/api/settings", HTTP_GET, hSettingsGet);
   server.on("/api/settings", HTTP_POST, hSettingsPost);
   server.on("/api/spotify", HTTP_POST, hSpotifyCreds);
   server.on("/api/spotify/test", HTTP_POST, hSpotifyTestLive);   // RAM-only, non-destructive
   server.on("/api/spotify/revert", HTTP_POST, hSpotifyRevert);
+  server.on("/api/spotify/firmware", HTTP_POST, hSpotifyFirmware);
   server.on("/api/refresh", HTTP_POST, hRefresh);
   server.on("/api/wifi/forget", HTTP_POST, hWifiForget);
   server.on("/", HTTP_GET, hIndex);
-  server.serveStatic("/manifest.json", LittleFS, "/www/manifest.json", "max-age=86400");
-  server.serveStatic("/sw.js", LittleFS, "/www/sw.js", "no-store");
-  server.serveStatic("/icon.png", LittleFS, "/www/icon.png", "max-age=86400");
-  server.serveStatic("/icon-512.png", LittleFS, "/www/icon-512.png", "max-age=86400");
-  server.onNotFound(hIndex);   // SPA fallback
+  server.on("/index.html", HTTP_GET, hIndex);
+  const char* headers[] = {"Content-Type"};
+  server.collectHeaders(headers, 1);
+  server.on("/api/update", HTTP_GET, updateStatus);
+  server.on("/api/update/check", HTTP_POST, [] { updateCommand(otaStart); });
+  server.on("/api/update/install", HTTP_POST, [] { updateCommand(otaActivate); });
+  server.on("/api/update/cancel", HTTP_POST, [] { updateCommand(otaCancel); });
+  server.on("/api/update/auto", HTTP_POST, [] { updateCommand(setUpdateAuto); });
+  server.on("/manifest.json", HTTP_GET, [] { serveAppAsset("/www/manifest.json", "application/json"); });
+  server.on("/sw.js", HTTP_GET, [] { serveAppAsset("/www/sw.js", "application/javascript"); });
+  server.on("/icon.png", HTTP_GET, [] { serveAppAsset("/www/icon.png", "image/png"); });
+  server.on("/icon-512.png", HTTP_GET, [] { serveAppAsset("/www/icon-512.png", "image/png"); });
+  server.onNotFound([] { server.send(404, "text/plain", "Not found"); });
   server.begin();
   Serial.println("web: started");
 }
