@@ -386,6 +386,14 @@ def ota_cases(work):
                                 "littlefs_unchanged": True})
 
 
+def confirmed_automatic_trial(flash, pending):
+    status = api("/api/update")
+    if status["sequence"] == 2 and status["auto"] and not status["trial"]:
+        if any(r["sequence"] == pending["sequence"] and r["state"] == 2
+               for r in records(selector(flash))):
+            return status
+
+
 def automatic_case(work):
     path = work / "automatic.bin"
     seed_ota(work, path, "automatic")
@@ -408,13 +416,13 @@ def automatic_case(work):
         demand(api("/api/update")["auto"], "automatic setting did not survive reboot")
         pending = poll(lambda: next((r for r in records(selector(flash)) if r["state"] == 1), None),
                        "automatic mode did not activate the release", 150)
-        accepted = poll(lambda: ota_status({"idle"}, 2), "automatic trial was not accepted", 170)
-        demand(accepted["auto"] and any(r["sequence"] == pending["sequence"] and r["state"] == 2
-                                        for r in records(selector(flash))),
-               "automatic update did not become VALID with automatic mode retained")
+        # Automatic mode can check again immediately after a successful trial.
+        accepted = poll(lambda: confirmed_automatic_trial(flash, pending),
+                        "automatic trial did not become VALID", 170)
         demand(flash.read(0x10000, len(good_app)) == good_app, "automatic app readback differs")
         result = {"corrupt_image_rejected": failed, "accepted": accepted,
-                  "selector": records(selector(flash)), "settings": wait_settings(SETTINGS)}
+                  "selector": records(selector(flash)), "settings": wait_settings(SETTINGS),
+                  "app_sha256": hashlib.sha256(good_app).hexdigest()}
         (EVIDENCE / "automatic-results.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result), flush=True)
 
