@@ -88,7 +88,7 @@ def emulator(work, image, label, *, download=False, limit=300):
             EVIDENCE / f"{label}.emulator.log").open("wb") as stderr:
         # ESP-EMU 1.3.0 restrict mode blocks loopback gateway services too.
         # Only the OTA fixture needs egress, and it has synthetic settings.
-        net = "user,net=10.0.2.0/24" + ("" if label == "ota" else ",restrict=on")
+        net = "user,net=10.0.2.0/24" + ("" if label in {"ota", "automatic"} else ",restrict=on")
         if not download:
             net += f",hostfwd=tcp:127.0.0.1:{HTTP_PORT}-:80"
         argv = [os.environ.get("ESP_EMU", str(Path.home() / ".local/bin/esp-emu")),
@@ -251,15 +251,19 @@ def servers():
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
-    def publish(sequence, *, cut=False, bad_signature=False):
+    def publish(sequence, *, cut=False, bad_signature=False, corrupt=False):
         app = (STAGING / str(sequence) / APP_NAME).read_bytes()
         manifest = release.manifest(sequence, app)
         signature = key.sign(manifest, ec.ECDSA(hashes.SHA256()))
         if bad_signature:
             signature = signature[:-1] + bytes([signature[-1] ^ 1])
+        sent_app = app
+        if corrupt:
+            offset = len(app) // 2
+            sent_app = app[:offset] + bytes([app[offset] ^ 1]) + app[offset + 1:]
         server.cut = cut
         server.payloads = {"/manifest.txt": manifest, "/manifest.sig": signature,
-                           f"/firmware-{sequence}.bin": app}
+                           f"/firmware-{sequence}.bin": sent_app}
         return app
 
     try:
@@ -276,16 +280,21 @@ def ota_status(phase, sequence, *, release=None):
             return data
 
 
-def ota_cases(work):
-    evidence = {}
-    path = work / "ota.bin"
+def seed_ota(work, path, label):
     shutil.copyfile(BASELINE, path)
-    with emulator(work, path, "ota-seed-download", download=True) as flash:
+    with emulator(work, path, label + "-seed-download", download=True) as flash:
         base = migration.capture(flash)
         boot_hash = migration.sha256(migration.image_bytes(base[:0x8000], app=False))
         migration.migrate(flash, base, (STAGING / "1" / APP_NAME).read_bytes(),
                           boot_hash, lambda: None)
         save_image(flash, path)
+    return base
+
+
+def ota_cases(work):
+    evidence = {}
+    path = work / "ota.bin"
+    base = seed_ota(work, path, "ota")
 
     def remember(label, value):
         evidence[label] = value
@@ -377,6 +386,39 @@ def ota_cases(work):
                                 "littlefs_unchanged": True})
 
 
+def automatic_case(work):
+    path = work / "automatic.bin"
+    seed_ota(work, path, "automatic")
+    with servers() as publish, emulator(work, path, "automatic", limit=600) as flash:
+        wait_settings({"her_name": "Virtual baseline"})
+        api("/api/settings", SETTINGS)
+        wait_settings(SETTINGS)
+        good_app = publish(2, corrupt=True)
+        api("/api/update/auto", {"enabled": True})
+        failed = poll(lambda: ota_status({"failed"}, 1, release=2),
+                      "automatic check did not reject the modified image", 150)
+        demand(failed["auto"] and "verification failed" in failed["message"]
+               and migration.selected_slot(selector(flash))[0] == 1,
+               "a full-length corrupted image changed the running slot")
+        print("automatic rejected modified payload", json.dumps(failed), flush=True)
+
+        publish(2)
+        flash.control("reset")
+        wait_settings(SETTINGS)
+        demand(api("/api/update")["auto"], "automatic setting did not survive reboot")
+        pending = poll(lambda: next((r for r in records(selector(flash)) if r["state"] == 1), None),
+                       "automatic mode did not activate the release", 150)
+        accepted = poll(lambda: ota_status({"idle"}, 2), "automatic trial was not accepted", 170)
+        demand(accepted["auto"] and any(r["sequence"] == pending["sequence"] and r["state"] == 2
+                                        for r in records(selector(flash))),
+               "automatic update did not become VALID with automatic mode retained")
+        demand(flash.read(0x10000, len(good_app)) == good_app, "automatic app readback differs")
+        result = {"corrupt_image_rejected": failed, "accepted": accepted,
+                  "selector": records(selector(flash)), "settings": wait_settings(SETTINGS)}
+        (EVIDENCE / "automatic-results.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result), flush=True)
+
+
 def installer_image_case(work):
     firmware = (WORK.parent / "firmware" / FLASH_NAME).read_bytes()
     fixture = BASELINE.read_bytes()
@@ -391,7 +433,7 @@ def installer_image_case(work):
         result = api("/api/install-check")
         demand(result["version"] == "2.0.0" and result["sequence"] == 2 and
                result["defaults_ready"] and result["wireless_ready"] and
-               result["refreshes"] > 0 and result["verses"] == 135 and
+               result["refreshes"] >= 3 and result["verses"] == 135 and
                result["backgrounds"] == 30 and len(result["identity"]) == 32,
                "the exact updated build did not report verified diagnostics")
         demand(flash.read(0x610000, 0x9E0000) == fixture[0x610000:0xFF0000],
@@ -424,7 +466,7 @@ def full_recovery_case(work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=("migration", "ota", "installer-image", "full-recovery"))
+    parser.add_argument("suite", choices=("migration", "ota", "automatic", "installer-image", "full-recovery"))
     args = parser.parse_args()
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=WORK, prefix=f"{args.suite}-") as path:
@@ -432,6 +474,8 @@ def main():
             migration_cases(Path(path), {})
         elif args.suite == "ota":
             ota_cases(Path(path))
+        elif args.suite == "automatic":
+            automatic_case(Path(path))
         elif args.suite == "installer-image":
             installer_image_case(Path(path))
         else:

@@ -32,12 +32,15 @@ firmware, real credentials, or a physical recovery archive into this bench.
   trial code run as compiled.
 
 From WSL, run `python3 -B tools/emu/emu_tests.py migration` and
-`python3 -B tools/emu/emu_tests.py ota`. The `full-recovery` case verifies
-full-flash restoration and reboots the restored app. The `installer-image`
+`python3 -B tools/emu/emu_tests.py ota`. The `automatic` case exercises the
+persisted auto-update switch with a full-length damaged payload and a working
+release. The `full-recovery` case verifies full-flash restoration and reboots
+the restored app. The `installer-image`
 case boots the current unsigned production image with synthetic data and
 tests the install diagnostics endpoint. It keeps emulator network restriction
-enabled. The OTA case allows NAT egress only for its isolated synthetic
-firmware, since ESP-EMU 1.3.0 otherwise blocks its own gateway's HTTPS service.
+enabled. The wireless update cases allow NAT egress only for their isolated
+synthetic firmware, since ESP-EMU 1.3.0 otherwise blocks its own gateway's
+HTTPS service.
 Logs and JSON evidence appear under `build/emu/evidence`.
 
 The bench cannot verify physical e-paper output or timing, real USB behavior,

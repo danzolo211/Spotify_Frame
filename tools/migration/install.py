@@ -96,8 +96,9 @@ def check_post_install(host, identity, sequence, version, timeout=65):
                         return "The frame reported missing stored verses or scenes."
                     if not status.get("wireless_ready"):
                         return "The frame booted. Wireless update trust is unavailable."
-                    if status.get("refreshes", 0) > 0:
-                        print(f"Frame reports GraceFrame {version}, stored verses and scenes, and wireless update readiness.")
+                    # Startup and Wi-Fi each use one refresh before the first verse.
+                    if status.get("refreshes", 0) >= 3:
+                        print(f"Frame reports GraceFrame {version}, a completed first render, and wireless update readiness.")
                         return None
         except (OSError, http.client.HTTPException, ValueError, TypeError):
             pass
