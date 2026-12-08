@@ -1,9 +1,14 @@
 # GraceFrame ✝
 
+## GraceFrame 2.0
+
+The 2.0 branch uses a separate [USB migration and recovery workflow](tools/migration/MIGRATION.md) for an existing frame. Use the [physical acceptance checklist](PHYSICAL_ACCEPTANCE.md) to review the panel and delivery, then verify rollback before a wireless rollout. Use the [signed wireless release workflow](tools/release/OTA.md) for ongoing maintenance.
+
+Run `python -B tools/preview_app.py` to open the offline companion preview at `http://127.0.0.1:8080`. Note composition in the preview requires Node 18 or later. The preview uses local fixtures unless launched with `--live-note-relay`.
+
 An e-ink frame for the person you love. When she plays Spotify it shows her
 music — album art, title, progress, and live synced lyrics where available.
-When the music stops, it quietly turns into Scripture: **135 NIV verses** over **18 hand-drawn,
-postcard-style scenes** (three crosses at dawn, a shepherd's field, a moonlit
+When the music stops, it quietly turns into Scripture: **135 NIV verses** over **30 monochrome engravings** (three crosses at dawn, a shepherd's field, a moonlit
 starry night…), a new one every 20 minutes. Each verse is paired only with a
 scene that has room for it, so the words are always complete and razor-sharp.
 

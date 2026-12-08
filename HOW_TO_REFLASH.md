@@ -1,5 +1,7 @@
 # How to re-flash GraceFrame
 
+For the 2.0 migration, use the [credential-preserving USB installer guide](tools/migration/MIGRATION.md). The instructions below apply to 1.x.
+
 Follow this any time you update the frame. **Every final update should include
 firmware and data**: code plus `Spotify_Frame/data` (verses, scenes, phone app).
 It takes about 5 minutes.

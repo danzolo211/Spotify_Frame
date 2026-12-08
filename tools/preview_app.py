@@ -13,7 +13,9 @@ Run:   python preview_app.py
 Open:  http://localhost:8080
 """
 
+import argparse
 import json
+import subprocess
 import os
 import random
 import sys
@@ -146,7 +148,7 @@ SCRIPT_LG, SCRIPT_MD, SCRIPT_SM, SERIF_IT, SANS_SMALL = (
     _gf("ScriptLg"), _gf("ScriptMd"), _gf("ScriptSm"), _gf("SerifIt"),
     _gf("SansSmall"))
 REF_FONT, CAPS_FONT = _gf("SerifRefIt"), SANS_SMALL
-VERSE_CHAIN = [SCRIPT_LG, SCRIPT_MD, SCRIPT_SM, SERIF_IT]
+VERSE_CHAIN = [_gf("VerseLarge"), _gf("VerseMedium"), SERIF_IT]
 REFBLOCK = REF_FONT.yadv + 8   # exactly render.cpp's refBlock (SerifRefIt yAdv + 8)
 
 
@@ -179,7 +181,7 @@ def _fit(text, zw, zh, reserve=REFBLOCK + 4, ref=""):
     if ref and REF_FONT.width(ref) > zw:
         return None
     for font in VERSE_CHAIN:
-        maxlines = (zh - reserve) // font.yadv
+        maxlines = min(9, (zh - reserve) // font.yadv)
         if maxlines < 1:
             continue
         lines = _wrap(text, font, zw)
@@ -253,34 +255,34 @@ def render_verse(bg, v):
     ry = top + len(lines) * lh + 8 + int(REF_FONT.yadv * 0.72)
     rw = _center(img, REF_FONT, ref, cx, ry, ink)
     ly = int(ry - 4)
-    d.line([(cx - rw / 2 - 38, ly), (cx - rw / 2 - 14, ly)], fill=ink, width=1)
-    d.line([(cx + rw / 2 + 14, ly), (cx + rw / 2 + 38, ly)], fill=ink, width=1)
+    left_end, right_start = cx - rw // 2 - 14, cx + rw // 2 + 14
+    for begin, end, diamond in ((max(zx, left_end - 24), left_end, left_end + 5),
+                                (right_start, min(zx + zw, right_start + 24), right_start - 5)):
+        if (diamond > end and left_end - zx >= 12) or (diamond < begin and zx + zw - right_start >= 12):
+            d.line((begin, ly, end - 1, ly), fill=ink)
+            d.polygon(((diamond - 3, ly), (diamond, ly - 3),
+                       (diamond + 3, ly), (diamond, ly + 3)), fill=ink)
     return _pack(img)
 
 
 def render_note(note):
-    bg = BG_BY_NAME.get("note-flourish", BGS[0])
-    img = _bg_image(bg["i"])
-    ink = 0
-    zx, zy, zw, zh = bg["zone"]
-    zx, zw = zx + 6, zw - 12
-    cx = zx + zw // 2
-    _center(img, CAPS_FONT, "A NOTE FOR YOU", cx,
-            zy + 6 + int(CAPS_FONT.yadv * 0.7), ink)
-    frm = note.get("from", "").strip()
-    reserve = 26 + (22 if frm else 0)
-    fit = _fit(note.get("text", ""), zw, zh, reserve)
-    font, lines, lh = fit if fit else (SANS_SMALL, ["Note is too long."], SANS_SMALL.yadv)
-    block = len(lines) * lh + (22 if frm else 0)
-    top = zy + 26 + max(0, (zh - 26 - block) // 2)
-    ascent = int(lh * 0.72)
-    for i, ln in enumerate(lines):
-        _center(img, font, ln, cx, top + i * lh + ascent, ink)
-    if frm:
-        _center(img, SERIF_IT, "- " + frm, cx,
-                top + len(lines) * lh + 4 + int(SERIF_IT.yadv * 0.72), ink)
-    return _pack(img)
-    return _pack(img)
+    """Use the standalone sender's packed glyphs and note layout (Node 18+)."""
+    root = os.path.dirname(HERE)
+    result = subprocess.run(["node", "-e", """
+      require('./note-preview.js');
+      const note = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+      try {
+        process.stdout.write(Buffer.from(GraceNote.preview(note.text, note.from || '')));
+      } catch (e) {
+        console.error(e.message);
+        process.exitCode = 1;
+      }
+    """], input=json.dumps(note).encode("utf-8"), cwd=root,
+       timeout=5, capture_output=True)
+    if result.returncode or len(result.stdout) != SW * SH // 8:
+        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip()
+                         or "Could not render this note.")
+    return result.stdout
 
 
 def render_screen():
@@ -352,7 +354,9 @@ class H(BaseHTTPRequestHandler):
                           "playing": False, "progress": 0, "duration": 1},
                 "note": {"active": bool(STATE["note"]),
                          "text": (STATE["note"] or {}).get("text", ""),
-                         "from": (STATE["note"] or {}).get("from", "")},
+                         "from": (STATE["note"] or {}).get("from", ""),
+                         "id": (STATE["note"] or {}).get("id", ""),
+                         "frame_active": bool(STATE["note"])},
                 "settings": dict(STATE["settings"]),
                 "lyrics": {"on": STATE["settings"]["lyrics_on"], "state": "none", "lines": 0,
                            "http": 0, "len": 0, "clen": 0,
@@ -364,6 +368,9 @@ class H(BaseHTTPRequestHandler):
                            "time": time.strftime("%H:%M")}})
         elif p == "/api/settings":
             self._json(dict(STATE["settings"]))
+        elif p == "/api/update":
+            self._json({"phase": "disabled", "version": "2.0.0 (preview)",
+                        "message": "Wireless updates are disabled in this software preview."})
         elif p == "/api/screen":
             self._bytes(render_screen(), "application/octet-stream")
         elif p == "/api/bg":
@@ -400,9 +407,14 @@ class H(BaseHTTPRequestHandler):
                  "fits": _fits(b, cur["t"], cur["r"])}
                 for b in BGS]})
         else:
-            fp = os.path.join(WWW, "index.html" if p == "/" else p.lstrip("/"))
-            if not os.path.isfile(fp):
-                fp = os.path.join(WWW, "index.html")
+            path = os.path.basename(p)
+            if path in {"send-note.html", "note-preview.js"} and p == "/" + path:
+                fp = os.path.join(os.path.dirname(HERE), path)
+            elif p in {"/", "/index.html", "/manifest.json", "/sw.js", "/icon.png", "/icon-512.png"}:
+                fp = os.path.join(WWW, path or "index.html")
+            else:
+                self._json({"err": "Unknown preview route."}, 404)
+                return
             with open(fp, "rb") as f:
                 self._bytes(f.read(), MIME.get(os.path.splitext(fp)[1], "text/plain"))
 
@@ -432,7 +444,15 @@ class H(BaseHTTPRequestHandler):
                 return
             STATE["bg"] = i
             STATE["note"] = None   # a new-scene pick also drops the note
-        elif p == "/api/note":
+        elif p in {"/api/note", "/api/note/preview"}:
+            try:
+                packed = render_note(body)
+            except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+                self._json({"err": str(error)}, 422)
+                return
+            if p.endswith("/preview"):
+                self._bytes(packed, "application/octet-stream")
+                return
             STATE["note"] = body
         elif p == "/api/note/clear":
             STATE["note"] = None
@@ -458,6 +478,12 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("GraceFrame preview -> http://localhost:8080")
-    start_remote_notes()
-    ThreadingHTTPServer(("127.0.0.1", 8080), H).serve_forever()
+    parser = argparse.ArgumentParser(description="Run the offline GraceFrame app preview.")
+    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--live-note-relay", action="store_true",
+                        help="Opt in to reading from the configured ntfy relay.")
+    options = parser.parse_args()
+    print(f"GraceFrame preview -> http://localhost:{options.port}", flush=True)
+    if options.live_note_relay:
+        start_remote_notes()
+    ThreadingHTTPServer(("127.0.0.1", options.port), H).serve_forever()

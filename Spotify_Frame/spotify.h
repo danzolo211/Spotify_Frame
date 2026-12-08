@@ -5,8 +5,12 @@
 
 struct Track {
   String id, title, artist, album, artUrl;
+  String deviceName, deviceType;
   long progress = 0, duration = 1;
+  int deviceVolume = -1;
   bool playing = false;
+  bool deviceActive = false;
+  bool shuffle = false;
 };
 
 // poll result
@@ -30,10 +34,11 @@ bool spotifyFetchArt(const String& url);       // fills the art bitmap
 const uint8_t* spotifyArtBits();               // ART_PX*ART_PX/8, bit1=black
 void spotifySetCreds(const String& id, const String& secret,
                      const String& refresh);   // persisted to flash
-// Try credentials WITHOUT persisting them: NVS (her saved account) is untouched,
-// so nothing is ever lost. The frame runs on these until a reboot or a call to
-// spotifyRevertToSaved() — for testing your own Spotify + lyrics on the panel.
+// Try credentials WITHOUT persisting them. Used by /api/spotify/test, which
+// restores the saved account before replying.
 void spotifySetCredsTemp(const String& id, const String& secret,
                          const String& refresh);
 void spotifyRevertToSaved();                   // reload the saved (NVS) account
+void spotifyUseFirmwareCreds();                // clear saved override; reload secrets.h defaults
+bool spotifyHasSavedOverride();                // NVS creds shadow secrets.h
 uint32_t spotifyCooldownMs();                  // suggested extra wait

@@ -8,7 +8,10 @@ void renderInit();
 void renderVerse(const Verse& v, int bgId);
 // true if the verse wraps cleanly into a zone this size (no hard-truncation),
 // so the bg picker can keep long verses off the small-canvas scenes
-bool renderVerseFits(const String& text, const String& ref, int zw, int zh);
+int renderVerseTypeSize(const String& text, const String& ref, int zw, int zh);
+inline bool renderVerseFits(const String& text, const String& ref, int zw, int zh) {
+  return renderVerseTypeSize(text, ref, zw, zh) != 0;
+}
 void renderSpotify(const uint8_t* artBits, bool artValid);
 void renderSpotifyProgressStrip();
 int spotifyProgressFillWidth();

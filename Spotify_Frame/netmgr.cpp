@@ -1,6 +1,6 @@
 #include "netmgr.h"
 #include "config.h"
-#include "secrets.h"
+#include "private_config.h"
 #include "render.h"
 #include "epaper.h"
 
@@ -56,7 +56,11 @@ bool netConnect() {
   if (force) { p.end(); return false; }          // "re-run setup" was requested
   p.end();
   if (tryJoin(ssid, pass, 20000)) return true;
-  return tryJoin(WIFI_SSID, WIFI_PASS, 20000);   // normal boot: fall back to built-in
+  p.begin("gf_fallback", true);
+  ssid = p.getString("wifi_ssid", WIFI_SSID);
+  pass = p.getString("wifi_pass", WIFI_PASS);
+  p.end();
+  return tryJoin(ssid, pass, 20000);
 }
 
 // Clear the saved network and arm the setup portal for the next boot, so the

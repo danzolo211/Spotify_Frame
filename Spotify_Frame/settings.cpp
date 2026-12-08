@@ -10,6 +10,7 @@ void Settings::load() {
   p.begin("gf", true);
   verseMin = p.getUShort("v_min", DEF_VERSE_MIN);
   idleMin = p.getUShort("i_min", DEF_IDLE_MIN);
+  spotifyOn = p.getBool("sp_on", DEF_SPOTIFY_ON);
   progressS = p.getUShort("p_s", DEF_PROGRESS_S);
   lyricLeadMs = p.getShort("lyr_lead", DEF_LYRIC_LEAD_MS);
   quietStart = p.getUChar("q_s", DEF_QUIET_START);
@@ -24,6 +25,7 @@ void Settings::save() {
   p.begin("gf", false);
   p.putUShort("v_min", verseMin);
   p.putUShort("i_min", idleMin);
+  p.putBool("sp_on", spotifyOn);
   p.putUShort("p_s", progressS);
   p.putShort("lyr_lead", lyricLeadMs);
   p.putUChar("q_s", quietStart);
