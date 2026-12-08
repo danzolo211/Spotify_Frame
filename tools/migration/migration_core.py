@@ -123,6 +123,10 @@ def ota_sector(sequence):
 
 def selected_slot(data):
     require(len(data) == 2 * SECTOR, "OTA selection data has an unexpected size.")
+    # Arduino ESP32 3.3.11 initializes app0 with its exact boot_app0.bin
+    # image. The second sector's zero-sequence sentinel is intentional.
+    if sha256(data) == "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0":
+        return 0, 0, 1
     records = []
     for index in range(2):
         sector = data[index * SECTOR:(index + 1) * SECTOR]

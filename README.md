@@ -2,7 +2,7 @@
 
 ## GraceFrame 2.0
 
-The 2.0 branch uses a separate [USB migration and recovery workflow](tools/migration/MIGRATION.md) for an existing frame. Use the [physical acceptance checklist](PHYSICAL_ACCEPTANCE.md) to review the panel and delivery, then verify rollback before a wireless rollout. Use the [signed wireless release workflow](tools/release/OTA.md) for ongoing maintenance.
+The 2.0 branch uses a separate [Windows installer and recovery guide](tools/migration/INSTALL.md) for an existing frame. Use the [physical acceptance checklist](PHYSICAL_ACCEPTANCE.md) to review the panel and delivery, then verify rollback before a wireless rollout. Use the [signed wireless release workflow](tools/release/OTA.md) for ongoing maintenance.
 
 Run `python -B tools/preview_app.py` to open the offline companion preview at `http://127.0.0.1:8080`. Note composition in the preview requires Node 18 or later. The preview uses local fixtures unless launched with `--live-note-relay`.
 

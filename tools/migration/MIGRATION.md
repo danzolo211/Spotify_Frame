@@ -1,5 +1,8 @@
 # GraceFrame USB migration and recovery
 
+For the packaged, one-command workflow, see [Windows installation](INSTALL.md).
+The reference below documents the low-level tooling and recovery checks.
+
 This is a private Windows USB workflow for the existing ESP32-S3 GraceFrame with a 16 MiB Arduino FFAT partition map. Package verification and synthetic tests run offline. USB commands are for a separately authorized maintenance session with the correct device physically present.
 
 ## Exact layout

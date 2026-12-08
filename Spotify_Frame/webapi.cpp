@@ -16,6 +16,8 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+#include <esp_mac.h>
+#include <mbedtls/sha256.h>
 #include <time.h>
 #include <memory>
 #include <new>
@@ -52,6 +54,30 @@ static const char* modeName(Mode m) {
 }
 
 // ----------------------------------------------------------- handlers
+extern bool installDefaultsReady();
+
+static void hInstallCheck() {
+  uint8_t mac[6];
+  uint8_t digest[32];
+  if (esp_read_mac(mac, ESP_MAC_BASE) != ESP_OK ||
+      mbedtls_sha256(mac, sizeof mac, digest, 0) != 0) {
+    server.send(503, "text/plain", "Identity unavailable");
+    return;
+  }
+  char identity[33];
+  for (size_t i = 0; i < 16; ++i) snprintf(identity + i * 2, 3, "%02x", digest[i]);
+  JsonDocument doc;
+  doc["identity"] = identity;
+  doc["version"] = otaVersion();
+  doc["sequence"] = otaStatus().runningSequence;
+  doc["defaults_ready"] = installDefaultsReady();
+  doc["backgrounds"] = bgsCount();
+  doc["verses"] = versesCount();
+  doc["refreshes"] = epdRefreshCount();
+  doc["wireless_ready"] = otaConfigured();
+  sendJson(doc);
+}
+
 static void hStatus() {
   JsonDocument doc;
   doc["mode"] = modeName(app.mode);
@@ -545,6 +571,7 @@ static void hIndex() {
 
 void webBegin() {
   server.on("/api/status", HTTP_GET, hStatus);
+  server.on("/api/install-check", HTTP_GET, hInstallCheck);
   server.on("/api/screen", HTTP_GET, hScreen);
   server.on("/api/verse/next", HTTP_POST, hVerseNext);
   server.on("/api/verse/show", HTTP_POST, hVerseShow);

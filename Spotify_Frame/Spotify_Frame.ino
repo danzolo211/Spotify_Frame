@@ -75,6 +75,8 @@ static uint32_t progressAnchorAt = 0;
 // ------------------------------------------------------------ helpers
 static bool migrationSeedReady = false;
 
+bool installDefaultsReady() { return migrationSeedReady; }
+
 static bool timeSynced() { return time(nullptr) > 1600000000; }
 
 static bool isNightNow() {

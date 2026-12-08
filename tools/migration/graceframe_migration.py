@@ -130,6 +130,7 @@ class EspDevice:
         self.commands = commands
         self.identity = identity
         self.port = port
+        self.write_started = False
 
     def assert_identity(self):
         core.require(pnp_instance(self.port) == self.identity.usb_instance,
@@ -142,29 +143,35 @@ class EspDevice:
         return quiet(self.commands.read_flash, self.esp, offset, size, no_progress=True)
 
     def write(self, offset, data):
+        self.write_started = True
         print(f"Writing {len(data):,} bytes at 0x{offset:06x}…", flush=True)
         quiet(self.commands.write_flash, self.esp, [(offset, data)], compress=True,
               flash_size="keep", flash_mode="keep", flash_freq="keep", no_progress=True)
+
+    def restart(self):
+        self.assert_identity()
+        quiet(self.commands.reset_chip, self.esp, reset_mode="hard-reset")
 
 
 @contextmanager
 def open_device(args):
     usb = args.usb_instance.upper()
-    mac = args.mac.lower()
-    core.Identity(usb, mac, 0)
+    mac = args.mac.lower() if args.mac else None
+    core.Identity(usb, mac or "02:00:00:00:00:01", 0)
     port = args.port.upper()
     core.require(os.name == "nt" and re.fullmatch(r"COM[1-9][0-9]{0,2}", port) and port != "COM3",
                  "Use the explicit Windows USB COM port, excluding COM3.")
     core.require(pnp_instance(port) == usb, "Windows USB device instance differs.")
     core.require(version("esptool") == ESPTOOL_VERSION, "Install the pinned esptool version.")
     from esptool import cmds
-    esp = quiet(cmds.detect_chip, port=port, connect_mode="no-reset", connect_attempts=2)
+    reset_mode = "default-reset" if getattr(args, "auto_reset", False) else "no-reset"
+    esp = quiet(cmds.detect_chip, port=port, connect_mode=reset_mode, connect_attempts=2)
     with esp:
         core.require(esp.CHIP_NAME == "ESP32-S3" and not esp.secure_download_mode
                      and not quiet(esp.get_secure_boot_enabled) and not quiet(esp.get_flash_encryption_enabled),
                      "Expected ESP32-S3 with unrestricted download mode and plain flash.")
         actual_mac = bytes(quiet(esp.read_mac)).hex(":")
-        core.require(actual_mac == mac, "ESP32-S3 base MAC differs.")
+        core.require(mac is None or actual_mac == mac, "ESP32-S3 base MAC differs.")
         revision = 100 * quiet(esp.get_major_chip_version) + quiet(esp.get_minor_chip_version)
         stub = quiet(cmds.run_stub, esp)
         core.require(stub.IS_STUB, "A RAM stub is required for exact full-flash reads.")
@@ -174,7 +181,7 @@ def open_device(args):
         quiet(cmds.attach_flash, stub)
         core.require(quiet(cmds.detect_flash_size, stub) == "16MB", "Physical flash is not 16 MiB.")
         quiet(stub.change_baud, args.baud)
-        device = EspDevice(stub, cmds, core.Identity(usb, mac, revision), port)
+        device = EspDevice(stub, cmds, core.Identity(usb, actual_mac, revision), port)
         device.assert_identity()
         yield device
     # Never reset from the tool. In case of interruption the operator can recover

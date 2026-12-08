@@ -2,6 +2,23 @@
 
 Still's signed-manifest and inactive-slot workflow is the base for this implementation. The trial health check and rollback journal follow the same approach as LiveRadar. GraceFrame keeps its two existing application slots and LittleFS/NVS layout. The firmware image carries a matching artwork library and companion app. When an update switches slots, all three switch together. Verses, favorites, network configuration, owner settings, and migration fallbacks remain on their existing storage.
 
+## Installed trust and signing on this laptop
+
+The private Windows installer pins the owner key and the GitHub Pages directory
+`https://danzolo211.github.io/Spotify_Frame/ota/`. The encrypted key and its
+Windows DPAPI-protected password are in the current user's LocalAppData
+GraceFrame Maintenance folder. Use the same Windows account for signing. Keep
+the folder private and make a secure recovery copy of the signing material
+before relying on remote maintenance. Use the same public key, CA, installed
+bootloader reference, and endpoint when preparing future release builds.
+
+For the build staged on this laptop, supply the accepted artifact to
+`tools/release/Sign-GraceFrame.ps1 -App APP_BIN -Partitions PARTITIONS_BIN
+-Acceptance ACCEPTANCE_JSON -Output NEW_OUTPUT_DIRECTORY`. It unlocks the key
+for the local signing command. The acceptance gate and publisher approval still
+apply. Sequence 1 belongs to the private migration app, so the first public
+update uses sequence 2 or higher.
+
 ## Build the review candidate
 
 Use Arduino ESP32 core 3.3.11 and the same GraceFrame libraries as the current sketch. The expected board options are `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,CDCOnBoot=default`. Use an isolated build output. From the project root:

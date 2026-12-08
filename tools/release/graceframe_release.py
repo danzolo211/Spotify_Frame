@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -152,7 +153,9 @@ def sign(args):
                 accepted.get("owner_approved") is True,
                 "Physical acceptance and owner approval must be recorded for these exact bytes.")
     import getpass
-    password = getpass.getpass("Signing key password (empty for an unencrypted key): ")
+    password = os.environ.get("GRACEFRAME_LOCAL_KEY_PASSWORD")
+    if password is None:
+        password = getpass.getpass("Signing key password (empty for an unencrypted key): ")
     private = serialization.load_pem_private_key(args.key.read_bytes(),
                                                  password=password.encode() if password else None)
     public = serialization.load_pem_public_key(build["public_key"].encode())

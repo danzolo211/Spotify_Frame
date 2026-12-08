@@ -5,8 +5,8 @@ Complete this checklist on the intended 400 × 300 frame before publishing a wir
 ## Before USB
 
 - Review the native-rendered artwork and the day and night verse samples. Review phone layouts at a narrow viewport.
-- Identify the physical ESP32-S3 and its USB interface using the migration guide. Record the starting software version and a photo of the old screen.
-- Verify two identical full-flash reads. Record the archive digest and confirm the installer accepts the exact existing partition and bootloader layout. Stop on any mismatch.
+- Record the starting software version and a photo of the old screen. Connect the intended frame and run the [Windows installer](tools/migration/INSTALL.md).
+- Review the installer summary before approving. It identifies the ESP32-S3, verifies two identical full-flash reads, and checks the actual bootloader and layout. Record the private recovery archive path and digest. Stop on any mismatch.
 - Record the visible preferences, favorites, and configured integrations. Check their behavior again after a physical cold boot, with secrets omitted from evidence.
 
 ## First boot and everyday use
