@@ -19,9 +19,7 @@ import subprocess
 import os
 import random
 import sys
-import threading
 import time
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 import re
@@ -71,51 +69,6 @@ STATE = {"verse": random.randrange(len(VERSES)),
                       "lyrics_on": True, "lyric_lead_ms": 1100,
                       "quiet_start": 23, "quiet_end": 7,
                       "her_name": "Emily"}}
-
-def read_notes_topic():
-    return ""          # the old plain-text note topic is retired
-
-
-def _remote_notes_loop():
-    since = int(time.time())            # ignore anything cached before we start
-    base = "https://ntfy.sh/%s/json?poll=1&since=" % NOTES_TOPIC
-    while True:
-        try:
-            with urllib.request.urlopen(base + str(since), timeout=8) as r:
-                payload = r.read().decode("utf-8", "replace")
-            best = None
-            for line in payload.splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    env = json.loads(line)
-                    if env.get("event") != "message":
-                        continue
-                    body = json.loads(env.get("message", ""))
-                except ValueError:
-                    continue
-                if body.get("gf") != 1 or not body.get("text"):
-                    continue
-                mt = int(env.get("time", 0))
-                if best is None or mt >= best[0]:
-                    best = (mt, body)
-            if best:
-                mt, body = best
-                STATE["note"] = {"text": body.get("text", "")[:300],
-                                 "from": body.get("from", ""),
-                                 "minutes": int(body.get("minutes", 30))}
-                since = mt + 1
-                print("remote note received:", STATE["note"]["text"][:48])
-        except Exception:
-            pass                        # transient network hiccup — try next tick
-        time.sleep(8)
-
-
-def start_remote_notes():
-    if len(NOTES_TOPIC) > 4:
-        threading.Thread(target=_remote_notes_loop, daemon=True).start()
-        print("remote notes: watching configured ntfy topic")
 
 MIME = {".html": "text/html", ".json": "application/json",
         ".js": "text/javascript", ".png": "image/png"}
@@ -393,7 +346,7 @@ class H(BaseHTTPRequestHandler):
                 for b in BGS]})
         else:
             path = os.path.basename(p)
-            if path in {"send-note.html", "note-preview.js"} and p == "/" + path:
+            if path == "note-preview.js" and p == "/" + path:
                 fp = os.path.join(os.path.dirname(HERE), path)
             elif p in {"/", "/index.html", "/manifest.json", "/sw.js", "/icon.png", "/icon-512.png"}:
                 fp = os.path.join(WWW, path or "index.html")
@@ -465,10 +418,6 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run the offline GraceFrame app preview.")
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--live-note-relay", action="store_true",
-                        help="Opt in to reading from the configured ntfy relay.")
     options = parser.parse_args()
     print(f"GraceFrame preview -> http://localhost:{options.port}", flush=True)
-    if options.live_note_relay:
-        start_remote_notes()
     ThreadingHTTPServer(("127.0.0.1", options.port), H).serve_forever()

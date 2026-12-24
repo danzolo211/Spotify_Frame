@@ -236,15 +236,15 @@ def migrate(device, backup, app, bootloader_digest, confirm, bootloader=None):
 def rollback(device, backup, confirm):
     slot = snapshot_slot(backup, device.identity)
     require(holds(device, 0, backup[:TABLE_OFFSET]),
-            "Original bootloader region changed. Use verified full recovery.")
+            "The startup code was replaced too, so only a full restore goes back. Run:  .\\Install.ps1 -Restore")
     check_live_table(exact_read(device, TABLE_OFFSET, SECTOR))
     offset = SLOT_OFFSETS[slot]
     require(holds(device, offset, backup[offset:offset + SLOT_BYTES]),
-            "Original app slot changed. Use verified full recovery.")
+            "The earlier program is no longer on the frame. Run:  .\\Install.ps1 -Restore")
     original = backup[OTA_OFFSET:OTA_OFFSET + 2 * SECTOR]
     current = exact_read(device, OTA_OFFSET, 2 * SECTOR)
     changed = [i for i in (0, SECTOR) if current[i:i + SECTOR] != original[i:i + SECTOR]]
-    require(len(changed) <= 1, "Both selector sectors changed. Use verified full recovery.")
+    require(len(changed) <= 1, "The frame has changed too much since the backup. Run:  .\\Install.ps1 -Restore")
     if changed:
         confirm()
         index = changed[0]

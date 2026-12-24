@@ -64,7 +64,7 @@ let emu, log = '';
 async function power(flash, { download = false } = {}) {
   log = ''; const a = ['--chip', 'esp32s3', '--firmware', flash, '--psram-size', '8M', '--control-tcp', '127.0.0.1:5556', '--log-color', 'never', '--net', 'user,net=10.0.2.0/24' + (download ? '' : ',hostfwd=tcp:127.0.0.1:80-:80'), '--wifi-ssid', 'GraceFrameEmu', '--wifi-password', 'test-network-123', '--wifi-auth', 'wpa2-psk'];
   if (download) a.push('--strap-mode', '0x02', '--uart-tcp', '127.0.0.1:5555'); else a.push('--cosim-board', board);
-  emu = spawn(EMU, a, { cwd: T, stdio: ['ignore', 'pipe', 'pipe'] }); emu.stdout.on('data', d => log += d); emu.stderr.on('data', () => {}); await until('the emulator', () => control('ping'), 20);
+  emu = spawn(EMU, a, { cwd: T, stdio: ['ignore', 'pipe', 'pipe'] }); process.once('exit', () => emu.kill('SIGKILL')); emu.stdout.on('data', d => log += d); emu.stderr.on('data', () => {}); await until('the emulator', () => control('ping'), 20);
 }
 const control = line => new Promise((ok, no) => { const c = net.connect(5556, '127.0.0.1', () => c.write(line + '\n')); let b = ''; c.setTimeout(20000, () => c.destroy(Error('silent'))); c.on('data', d => { b += d; if (b.endsWith('\n')) { c.end(); b.startsWith('ok') ? ok(b.slice(3).trim() || 'ok') : no(Error(b.trim())); } }).on('error', no); });
 async function off(save) { if (save) await control('read-region 0x0 0x1000000 ' + path.basename(save)); const e = emu; emu = 0; await new Promise(r => { e.on('exit', r); e.kill('SIGKILL'); }); }

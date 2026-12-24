@@ -1,0 +1,88 @@
+# Looking after Grace Frame
+
+For whoever opens this next, probably you in six months.
+
+## How it fits together
+
+**The phone is the studio, the frame is the stage.** A phone draws a story, packs it as a small film of 1-bit pictures
+(a *reel*), seals it with the frame's private key, and leaves it at a public mailbox (ntfy.sh). The frame collects it,
+checks it, keeps it, and plays it when the moment is right. The phone's preview plays the same bytes. A new story is
+therefore a change to a web page, never to the frame.
+
+| Folder | What it is |
+|---|---|
+| `Spotify_Frame/` | The frame's program. `stage.cpp` decides what is shown, `reel.cpp` checks and plays, `relay.cpp` talks to the phones, `ota.cpp` updates |
+| `studio/` | Drawing, lettering, photographs, reels. Shared by both apps |
+| `send/`, `keep/` | The app that sends and the app that keeps |
+| `demo/` | All of it in one page, with nothing sent anywhere |
+| `twin/` | The real program compiled for a computer, with a pretend panel, router, Spotify and mailbox. The behaviour tests |
+| `tools/emu/` | The exact shipped file on Espressif's emulator, installed by the real installer |
+| `firmware/` | The shipped file. Private values are blanks that the installer fills in |
+| `tools/install/`, `Install.ps1` | The installer |
+
+## Changing the apps or a story
+
+Edit `studio/`, `send/` or `keep/`, then run `node tools/studio/stamp.mjs` so phones notice the change, and push to `main`.
+Look first: `python -m http.server 8000`, then http://localhost:8000/demo/
+
+## Changing the frame's program
+
+1. Edit `Spotify_Frame/`, then `tools/build_firmware.sh 2.2.0`. It downloads the exact tested compiler and libraries, and
+   writes `firmware/`.
+2. Run the tests below.
+3. Try it on a frame over USB with `Install.ps1`.
+4. `Install.ps1 -Release` asks whether you saw it work, signs it, and prints the three git commands that publish it.
+
+The frame looks for updates every few hours if automatic updates are on, or when someone taps **Check for updates** on its
+own page. It accepts only a file signed by the key on your laptop, with a higher number than its own. It writes the update
+beside the running program and tries it. Unless Wi-Fi, the clock, the mailbox, the glass and Spotify all work within two
+minutes, it goes back by itself and won't try that number again.
+
+**Copy the signing key somewhere safe.** It is `%LOCALAPPDATA%\GraceFrame\Maintenance\signing-key.pem`, and its password
+opens only in your Windows account. If either is lost, the frame can't be updated over Wi-Fi until it is installed over
+USB again. This shows the password once, for a password manager:
+
+```powershell
+[Net.NetworkCredential]::new('', ((Get-Content -Raw "$env:LOCALAPPDATA\GraceFrame\Maintenance\signing-password.dpapi").Trim() | ConvertTo-SecureString)).Password
+```
+
+## Limits the frame keeps
+
+The panel's maker states about 1,000,000 refreshes or 5 years, 0 to 50 °C, and at least one refresh a day.
+
+| | |
+|---|---|
+| Small steps in a moving story | at most 40 a story, 160 an hour, 900 a day. After that, finished pictures only |
+| Length of a story | 90 seconds, 48 pictures |
+| A story on the glass | at least 90 seconds, four hours by default |
+| After a story of more than 8 small steps | one full refresh, so nothing stays behind |
+| Night | new stories wait for the morning, except one marked for the night |
+| Temperature | no small steps when the chip is below 18 °C or above 72 °C |
+| Music | a story borrows the glass for at most 8 minutes, then the song comes back |
+
+Moving stories and four-tone photographs are off until someone in front of the glass turns them on. No phone and no
+message can turn them on from far away.
+
+## When something changes in the world
+
+- **New router or password.** The frame shows its setup screen when it can't find its network. Join **GraceFrame-Setup**.
+- **Spotify asks for a new sign-in.** `python tools/spotify_auth.py --id … --secret … --device graceframe.local`
+- **ntfy.sh closes.** Verses, scenes, music and everything kept on the frame carry on. Sending needs another ntfy server:
+  `RELAY_URL` in `config.h` and `RELAY` in `studio/line.js`.
+- **GitHub Pages closes.** Apps already on the phones open from their own copy. The address is in `config.h` (`APP_URL`) and
+  `install.py` (`UPDATES`).
+- **A phone is lost.** Make a new key on the frame's own page, under **Settings**. Both phones then need the new code.
+
+## Tests
+
+| | |
+|---|---|
+| `node --test twin/spotify.test.mjs` | music: 19 checks |
+| `node --test twin/moments.test.mjs` | arriving, waiting, power cuts, bad messages: 24 |
+| `node --test twin/house.test.mjs` | long runs, outages, wear limits: 12 |
+| `node --test twin/apps.test.mjs` | both apps in a browser against the frame's program: 10 |
+| `node --test twin/home.test.mjs` | the page on the Wi-Fi: 3 |
+| `python -m unittest` in `tools/install` and `tools/release` | installer and signing: 39 and 5 |
+| `node tools/emu/bench.mjs install` (also `phones`, `rescue`, `odd`, `air`) | the shipped file, on the emulator |
+
+`twin/build.sh Spotify_Frame OUTPUT` builds the twin; the first lines of each test name the settings it reads.

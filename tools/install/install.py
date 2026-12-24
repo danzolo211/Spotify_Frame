@@ -274,7 +274,7 @@ def install(args, only_look=False):
             except Exception:  # it was not changed, and unplugging it does the same
                 pass
         else:
-            print("\nThe frame was being written to. Run the same command again, or go back with:  .\\Install.ps1 -Undo", file=sys.stderr)
+            print("\nThe frame was being written to. Run the same command again. If that stops early, put everything back with:  .\\Install.ps1 -Restore", file=sys.stderr)
         raise
     finally:
         try:
@@ -307,10 +307,13 @@ def go_back(args, everything):
     opened, frame = connect(args)
     with_error = (None, None, None)
     try:
-        core.require(frame.identity.mac == identity.mac, "That backup belongs to a different board.")
+        if frame.identity.mac != identity.mac:
+            core.require(everything, "That backup belongs to a different board.")
+            print("\nThis is a different board from the one in the backup.")
+            core.require(yes("Is it a new board, taking the old one's place?"), "Stopped before writing anything.")
         if everything:
             def confirm():
-                print("This puts back every byte, including settings changed since the backup.")
+                print("This makes every byte the way it was in the backup, settings included.")
                 core.require(ask("Type RESTORE to go ahead.").upper() == "RESTORE", "Stopped before writing anything.")
             core.restore(frame, snapshot, confirm)
             ok("Every byte matches the backup")

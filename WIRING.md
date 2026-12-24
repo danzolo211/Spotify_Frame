@@ -43,8 +43,8 @@ If your board revision has a 9th **PWR** pin: connect it to **3.3V** as well.
    the little black latch up, slide the ribbon in, press the latch down.
 4. Keep the display flat; never press on the glass.
 5. If the screen stays **blank or scrambled** after flashing: your panel is
-   probably the older revision — open `GraceFrame/config.h` and switch
-   `PANEL_GDEY042T81` → `PANEL_GDEW042T2` (two lines), re-upload.
+   probably the older revision — open `Spotify_Frame/config.h` and switch
+   `PANEL_GDEY042T81` → `PANEL_GDEW042T2` (two lines), then rebuild (see MAINTENANCE.md).
 6. If the image is **upside-down** for your frame build, change
    `display.setRotation(0)` to `2` in `epaper.cpp`.
 

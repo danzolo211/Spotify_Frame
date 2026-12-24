@@ -1,6 +1,6 @@
 """Read-only tests using synthetic bytes and a fake transport."""
 
-import contextlib
+import hashlib
 import io
 import struct
 import sys
@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 import zipfile
 
-import graceframe_migration as cli
+import device as usb
 import migration_core as core
 
 
@@ -103,24 +103,42 @@ class WorkflowTests(unittest.TestCase):
                 with self.assertRaises(core.MigrationError):
                     core.check_live_table(sector)
 
-    def test_double_read_exact_full_flash(self):
-        result = core.capture(self.device)
-        self.assertEqual(result, self.original)
-        self.assertEqual(self.device.events, [
-            ("read", 0, 0x1000000), ("identity",), ("read", 0, 0x1000000)])
+    def test_backup_is_read_and_then_compared(self):
+        self.assertEqual(core.capture(self.device), self.original)
         self.assertEqual(self.device.writes, [])
+        self.assertIn(("identity",), self.device.events)
 
-    def test_double_read_rejects_truncation_extension_or_divergence(self):
+    def test_backup_rejects_short_long_or_changing_reads(self):
         for second in (self.original[:-1], self.original + b"\0", self.original[:-1] + b"\0"):
             with self.subTest(length=len(second)):
                 self.device.read = Mock(side_effect=[self.original, second])
                 with self.assertRaises(core.MigrationError):
                     core.capture(self.device)
 
+    def test_the_chips_own_checksum_is_believed_only_when_it_matches(self):
+        self.device.digest = lambda at, size: hashlib.md5(self.device.blob[at:at + size]).hexdigest()
+        self.assertEqual(core.capture(self.device), self.original)
+        self.device.digest = lambda at, size: "0" * 32
+        with self.assertRaises(core.MigrationError):
+            core.capture(self.device)
+
+    def test_backups_made_by_the_earlier_installer_still_open(self):
+        old = {**core.backup_metadata(self.original, IDENTITY), "full_reads": 2}
+        self.assertEqual(core.verify_backup(self.original, old), IDENTITY)
+
+    def test_startup_code_can_be_replaced_and_then_only_a_restore_goes_back(self):
+        new = image(0x35, app=False).ljust(core.TABLE_OFFSET, b"\xff")
+        core.migrate(self.device, self.original, APP, None, self.confirm, new)
+        self.assertEqual(self.device.blob[:core.TABLE_OFFSET], new)
+        with self.assertRaisesRegex(core.MigrationError, "-Restore"):
+            core.rollback(self.device, self.original, self.confirm)
+        core.restore(self.device, self.original, self.confirm)
+        self.assertTrue(self.device.blob == self.original)
+
     def test_manifest_checks_digest_length_count_and_identity(self):
         metadata = core.backup_metadata(self.original, IDENTITY)
         self.assertEqual(core.verify_backup(self.original, metadata), IDENTITY)
-        for patch_values in ({"full_reads": 1}, {"sha256": "0" * 64}, {"bytes": 1024}):
+        for patch_values in ({"extra": 1}, {"sha256": "0" * 64}, {"bytes": 1024}):
             with self.assertRaises(core.MigrationError):
                 core.verify_backup(self.original, {**metadata, **patch_values})
         for usb, mac, revision, size in (
@@ -199,7 +217,7 @@ class WorkflowTests(unittest.TestCase):
             self.device.blob[offset] ^= 1
 
         with patch.object(self.device, "write", side_effect=bad_write):
-            with self.assertRaisesRegex(core.MigrationError, "write readback"):
+            with self.assertRaisesRegex(core.MigrationError, "does not read back"):
                 self.migrate()
         self.assertEqual(self.device.writes, [("write", 0x310000, 0x2000)])
         self.assertEqual(self.device.blob[0xE000:0x10000], self.original[0xE000:0x10000])
@@ -265,7 +283,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_rollback_stops_if_bootloader_region_changed(self):
         self.device.blob[0x4000] ^= 1
-        with self.assertRaisesRegex(core.MigrationError, "bootloader region changed"):
+        with self.assertRaisesRegex(core.MigrationError, "startup code was replaced"):
             core.rollback(self.device, self.original, self.confirm)
         self.confirm.assert_not_called()
         self.assertFalse(self.device.writes)
@@ -273,109 +291,70 @@ class WorkflowTests(unittest.TestCase):
     def test_private_backup_archive_roundtrip(self):
         entries = {"manifest.json": core.json_bytes(core.backup_metadata(self.original, IDENTITY)),
                    "flash.bin": self.original}
-        identity, flash = cli.read_backup(archive(entries))
+        identity, flash = usb.read_backup(archive(entries))
         self.assertEqual(identity, IDENTITY)
         self.assertTrue(flash == self.original)
         entries["flash.bin"] = self.original[:-1] + b"\0"
         with self.assertRaises(core.MigrationError):
-            cli.read_backup(archive(entries))
-
-    def test_usb_arguments_cannot_override_archive_identity(self):
-        fake_args = SimpleNamespace(command="restore", recovery=None,
-                                    usb_instance=IDENTITY.usb_instance, mac="02:00:00:00:00:02")
-        with patch.object(cli, "read_backup", return_value=(IDENTITY, self.original)):
-            with patch.object(cli, "open_device") as transport:
-                with self.assertRaises(core.MigrationError):
-                    cli.on_device(fake_args)
-        transport.assert_not_called()
+            usb.read_backup(archive(entries))
 
 
-class PackageTests(unittest.TestCase):
-    def build(self, **kwargs):
-        values = {"app": "app", "partitions": "partitions", "output": "archive",
-                  "app_sha256": core.sha256(APP),
-                  "partitions_sha256": core.sha256(core.canonical_table()),
-                  "legacy_bootloader_sha256": core.sha256(BOOT), "review_sha256": "b" * 64}
-        payloads = {"app": APP, "partitions": core.canonical_table()}
-        values.update(kwargs)
-        with patch.object(cli, "bounded_file", side_effect=lambda path, _: payloads.get(path, b"tool")):
-            with patch.object(cli, "save_archive") as save:
-                cli.create_package(SimpleNamespace(**values))
-        return save.call_args.args[1]
+class CableTests(unittest.TestCase):
+    def setUp(self):
+        self.esp = MagicMock()
+        self.esp.CHIP_NAME = "ESP32-S3"
+        self.esp.secure_download_mode = False
+        self.esp.get_secure_boot_enabled.return_value = False
+        self.esp.get_flash_encryption_enabled.return_value = False
+        self.esp.get_major_chip_version.return_value = 1
+        self.esp.get_minor_chip_version.return_value = 0
+        self.esp.read_mac.return_value = bytes.fromhex("020000000001")
+        self.stub = Mock(IS_STUB=True)
+        self.stub.read_mac.return_value = self.esp.read_mac.return_value
+        self.commands = Mock()
+        self.commands.detect_chip.return_value = self.esp
+        self.commands.run_stub.return_value = self.stub
+        self.commands.detect_flash_size.return_value = "16MB"
+        for p in (patch.dict(sys.modules, {"esptool": SimpleNamespace(cmds=self.commands)}),
+                  patch.object(usb, "version", return_value=usb.ESPTOOL_VERSION),
+                  patch.object(usb, "describe", return_value=IDENTITY.usb_instance)):
+            p.start()
+            self.addCleanup(p.stop)
 
-    def test_package_roundtrip_and_exact_allowlist(self):
-        entries = self.build()
-        manifest, app = cli.verify_package(archive(entries))
-        self.assertEqual(app, APP)
-        self.assertEqual(set(manifest["files"]), set(cli.PAYLOADS))
-        self.assertEqual(manifest["legacy_bootloader_sha256"], core.sha256(BOOT))
+    def refuse(self, words):
+        with self.assertRaisesRegex(core.MigrationError, words):
+            with usb.open_device("COM6"):
+                self.fail("The wrong board got through.")
 
-    def test_package_rejects_unreviewed_tampered_and_extra_payloads(self):
-        with self.assertRaises(core.MigrationError):
-            self.build(app_sha256="a" * 64)
-        entries = self.build()
-        for edited in ({**entries, "prefix/extra.bin": b"data"},
-                       {**entries, "migration-app.bin": APP + b"x"},
-                       {**entries, "MIGRATION.md": b"changed"}):
-            with self.assertRaises(core.MigrationError):
-                cli.verify_package(archive(edited))
+    def test_right_board_opens_and_never_reconnects_in_the_middle(self):
+        with usb.open_device("COM6") as frame:
+            self.assertEqual(frame.identity, IDENTITY)
+            self.assertEqual(self.stub.WRITE_FLASH_ATTEMPTS, 1)
+        self.commands.write_flash.assert_not_called()
 
-    def test_offline_package_cli_never_opens_usb(self):
-        with patch.object(cli, "open_device") as transport:
-            with patch.object(cli, "verify_package") as verify:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(cli.main(["verify-package", "fake.zip"]), 0)
-        verify.assert_called_once()
-        transport.assert_not_called()
+    def test_wrong_boards_are_refused(self):
+        self.commands.detect_flash_size.return_value = "4MB"
+        self.refuse("16 MB")
+        self.esp.get_secure_boot_enabled.return_value = True
+        self.refuse("locked")
+        self.esp.CHIP_NAME = "ESP32"
+        self.refuse("not the frame's")
+        self.commands.write_flash.assert_not_called()
 
-    def test_transport_setup_refuses_mismatch_and_disables_reconnect(self):
-        esp = MagicMock()
-        esp.CHIP_NAME = "ESP32-S3"
-        esp.secure_download_mode = False
-        esp.get_secure_boot_enabled.return_value = False
-        esp.get_flash_encryption_enabled.return_value = False
-        esp.get_major_chip_version.return_value = 1
-        esp.get_minor_chip_version.return_value = 0
-        esp.read_mac.return_value = bytes.fromhex("020000000001")
-        stub = Mock(IS_STUB=True)
-        stub.read_mac.return_value = esp.read_mac.return_value
-        commands = Mock()
-        commands.detect_chip.return_value = esp
-        commands.run_stub.return_value = stub
-        commands.detect_flash_size.return_value = "16MB"
-        args = SimpleNamespace(usb_instance=IDENTITY.usb_instance, mac=IDENTITY.mac,
-                               port="COM6", baud=460800)
-        with patch.dict(sys.modules, {"esptool": SimpleNamespace(cmds=commands)}):
-            with patch.object(cli, "pnp_instance", return_value=IDENTITY.usb_instance):
-                with patch.object(cli, "version", return_value=cli.ESPTOOL_VERSION):
-                    with patch.object(cli.os, "name", "nt"):
-                        with cli.open_device(args) as device:
-                            self.assertEqual(device.identity, IDENTITY)
-                            self.assertEqual(stub.WRITE_FLASH_ATTEMPTS, 1)
-                        commands.detect_flash_size.return_value = "4MB"
-                        with self.assertRaisesRegex(core.MigrationError, "not 16 MiB"):
-                            with cli.open_device(args):
-                                self.fail("Wrong-size device reached the workflow.")
-                        esp.get_secure_boot_enabled.return_value = True
-                        with self.assertRaisesRegex(core.MigrationError, "plain flash"):
-                            with cli.open_device(args):
-                                self.fail("Secure-boot device reached the workflow.")
-        commands.detect_chip.assert_called_with(port="COM6", connect_mode="no-reset", connect_attempts=2)
-        commands.write_flash.assert_not_called()
+    def test_a_swapped_board_stops_the_write(self):
+        frame = usb.EspDevice(self.stub, self.commands, IDENTITY, True)
+        self.stub.read_mac.return_value = bytes.fromhex("020000000002")
+        with self.assertRaisesRegex(core.MigrationError, "different board"):
+            core.write_verified(frame, 0x10000, b"x" * 4096)
+        self.commands.write_flash.assert_not_called()
 
-    def test_usb_rechecks_both_windows_instance_and_mac(self):
-        esp = Mock()
-        commands = Mock()
-        esp.read_mac.return_value = bytes.fromhex("020000000002")
-        device = cli.EspDevice(esp, commands, IDENTITY, "COM6")
-        with patch.object(cli, "pnp_instance", return_value=IDENTITY.usb_instance):
-            with self.assertRaisesRegex(core.MigrationError, "base MAC changed"):
-                device.assert_identity()
-        esp.read_mac.reset_mock()
-        with patch.object(cli, "pnp_instance", return_value=r"USB\VID_303A&PID_1001\OTHER"):
-            with self.assertRaisesRegex(core.MigrationError, "USB device instance changed"):
-                device.assert_identity()
-        esp.read_mac.assert_not_called()
+    def test_errors_never_carry_what_was_on_the_frame(self):
+        self.commands.read_flash.side_effect = RuntimeError("secret-from-flash")
+        frame = usb.EspDevice(self.stub, self.commands, IDENTITY, True)
+        with self.assertRaises(core.MigrationError) as caught:
+            frame.read(0, 16)
+        self.assertNotIn("secret", str(caught.exception))
+        self.assertTrue(caught.exception.__suppress_context__)
 
 
 if __name__ == "__main__":
