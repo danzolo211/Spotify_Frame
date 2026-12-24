@@ -60,9 +60,8 @@ def check_table(table):
 
 
 def check_live_table(sector):
-    check_table(sector[:TABLE_BYTES])
-    require(sector[TABLE_BYTES:] == b"\xff" * (SECTOR - TABLE_BYTES),
-            "Partition table sector contains unexpected trailing data.")
+    require(sector == canonical_table().ljust(SECTOR, b"\xff"),
+            "This board's flash is laid out differently from Grace Frame's. Is it the right board? Nothing was changed.")
 
 
 def image_bytes(blob, *, app, revision=None, standalone=False):

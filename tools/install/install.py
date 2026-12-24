@@ -196,10 +196,6 @@ def connect(args):
 
 def inspect(snapshot, identity, record, private):
     """Is this the right board, and what is on it? Raises before anything is written."""
-    try:
-        core.check_live_table(snapshot[core.TABLE_OFFSET:core.TABLE_OFFSET + core.SECTOR])
-    except core.MigrationError:
-        raise core.MigrationError("This board's flash is laid out differently from Grace Frame's. Is it the right board? Nothing was changed.") from None
     slot = core.snapshot_slot(snapshot, identity)
     at = core.SLOT_OFFSETS[slot]
     old = core.image_bytes(snapshot[at:at + core.SLOT_BYTES], app=True, revision=identity.revision)

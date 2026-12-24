@@ -10,7 +10,7 @@ wall(); setInterval(wall, 6e5); worker();
 const sorted = () => items.filter(i => i.d).sort((a, b) => b.d - a.d), film = async i => { if (!i?.reel) return null; if (!films.has(i.id)) films.set(i.id, await decode(i.reel)); return films.get(i.id); };
 
 // ------------------------------------------------------------------- line
-const hello = () => line?.tell({ c: 'hello' }).catch(() => {});
+const hello = () => line?.tell({ c: 'hello', r: 'her' }).catch(() => {});
 // Pictures come back from the frame itself, a few at a time and only when wanted.
 function want(ids) { ids = ids.filter(id => (asked.get(id) ?? 0) < Date.now() - 120000).slice(0, 6); if (!ids.length) return; ids.forEach(id => asked.set(id, Date.now())); line.tell({ c: 'fetch', i: ids }).catch(() => ids.forEach(id => asked.delete(id))); }
 async function heard({ json: e, item }) {

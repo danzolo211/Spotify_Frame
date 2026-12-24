@@ -2,7 +2,7 @@
 // ESP32-S3 emulator, installed by the real installer through the real esptool, with
 // a virtual e-paper panel and button. See README.md.
 //
-//   node tools/emu/bench.mjs SCENARIO     install | rescue | air | odd
+//   node tools/emu/bench.mjs SCENARIO     install | phones | rescue | air | odd
 //
 // Everything runs in a sealed network of its own. The names ntfy.sh, github.io and
 // pool.ntp.org lead to stand-ins inside this file, and nothing can reach the real ones.
@@ -72,7 +72,7 @@ const flash = f => readFileSync(f), web = (p, body) => new Promise((ok, no) => {
 const glass = async () => Buffer.from((await control('part glass render')), 'hex'), counts = async () => Object.fromEntries((await control('part glass state')).split(' ').map(x => x.split('=')));
 const bits = async want => { const g = await glass(); let bad = 0; for (let i = 0; i < 15000; i++) for (let v = (g[i] ^ 255) ^ want[i]; v; v &= v - 1) bad++; return bad; };   // the reel's 1 is ink, the panel's 1 is paper
 const still = async () => { for (let last; ;) { await sleep(2500); const g = (await glass()).toString('hex'), c = await counts(); if (g === last && c.busy === 'false') return; last = g; } };
-const hold = async ms => { await control('part button input press'); await control(`part button input release after ${ms}`); await sleep(ms + 600); };
+const hold = async ms => { await control('part button input press'); await control(`part button input release after ${ms}`); await until('the finger to lift', async () => /pressed=false/.test(await control('part button state')), 60); await sleep(500); };
 function picture(name) { return glass().then(g => { const f = path.join(process.env.GF_SHOTS || T, `emu-${name}.pbm`); writeFileSync(f, Buffer.concat([Buffer.from('P4\n400 300\n'), g.map(b => b ^ 255)])); }); }
 
 // ------------------------------------------------------------ his laptop
@@ -85,10 +85,10 @@ function project(old) {
 }
 // Runs Install.ps1 and answers its questions the way a person would.
 function installer(args, answers) {
-  const p = spawn('pwsh', ['-NoProfile', '-File', at('project/Install.ps1'), ...args], { env: { ...process.env, GRACEFRAME_HOME: at('home') } }); let out = '', from = 0; const todo = [...answers]; let busy = false;
-  const look = async () => { if (busy) return; busy = true; while (todo.length) { const m = out.slice(from).match(todo[0][0]); if (!m) break; from += m.index + m[0].length; const [, a] = todo.shift(); const v = typeof a === 'function' ? await a() : a; if (v !== undefined) p.stdin.write(v + '\n'); } busy = false; };
+  const p = spawn('pwsh', ['-NoProfile', '-File', at('project/Install.ps1'), ...args], { env: { ...process.env, GRACEFRAME_HOME: at('home') } }); let out = '', from = 0, broke; const todo = [...answers]; let busy = false;
+  const look = async () => { if (busy) return; busy = true; while (todo.length) { const m = out.slice(from).match(todo[0][0]); if (!m) break; from += m.index + m[0].length; const [, a] = todo.shift(); let v; try { v = typeof a === 'function' ? await a() : a; } catch (e) { broke = e; p.kill('SIGKILL'); return; } if (v !== undefined) p.stdin.write(v + '\n'); } busy = false; };
   const hear = d => { out += d; if (process.env.GF_LOUD) process.stdout.write(d); look(); }; p.stdout.on('data', hear); p.stderr.on('data', hear);
-  const tick = setInterval(look, 300); return new Promise(r => p.on('exit', code => { clearInterval(tick); r({ code, out, left: todo.map(x => String(x[0])) }); }));
+  const tick = setInterval(look, 300); return new Promise((r, no) => p.on('exit', code => { clearInterval(tick); if (broke) { console.log(out); return no(broke); } r({ code, out, left: todo.map(x => String(x[0])) }); }));
 }
 const PORT = ['-Port', 'socket://127.0.0.1:5555', '-Address', '127.0.0.1'];
 const fine = (r, code = 0) => { if (r.code !== code || r.left.length) { console.log(r.out); throw Error(`the installer ended with ${r.code}; unasked: ${r.left}`); } return r; };
@@ -110,7 +110,7 @@ const hello = await encode(make('hello', { text: 'hi, you' })), kiss = await enc
 const all = {
   // The evening itself: old program, installer, first checks, phones, power cut.
   async install() {
-    project(true); const f = oldFlash(), before = flash(f); await power(f, { download: true }); let him, id;
+    project(true); const f = oldFlash(), before = flash(f); await power(f, { download: true }); 
     const r = await installer(PORT, [
       [/ones it was built with/, undefined], [/Type INSTALL/, 'INSTALL'],
       [/every byte of the frame/, async () => { const now = at('after.bin'); await control('read-region 0x0 0x1000000 after.bin'); const a = flash(now); assert.equal(region(a, 0x9000, 0x5000), region(before, 0x9000, 0x5000), 'settings changed'); assert.equal(region(a, 0x610000, 0x9e0000), region(before, 0x610000, 0x9e0000), 'storage changed'); assert.equal(region(a, 0x10000, 0x300000), region(before, 0x10000, 0x300000), 'old program changed'); assert.equal(region(a, 0, 0x9000), region(before, 0, 0x9000)); }],
@@ -120,16 +120,22 @@ const all = {
       [/test card is up/, async () => { await still(); await picture('chart'); return 'y'; }],
       [/two clear, even greys/, async () => { await still(); assert.ok(+(await counts()).grey >= 1, 'no four-tone refresh'); return 'n'; }],
       [/Two birds just moved/, async () => { await still(); assert.ok(+(await counts()).partial >= 8, 'nothing moved'); await picture('birds'); return 'y'; }],
-      [/does your phone say it was shown/, async () => {
-        const s = await web('/api/stage'); assert.deepEqual([s.grey, s.motion], [false, true]);
-        await hold(4500); await until('her code', async () => /keep\//.test(await scan() ?? '')); await picture('pairing'); await hold(4500); const url = await until('his code', async () => { const u = await scan(); return /send\//.test(u ?? '') && u; });
-        him = await phone(readKey(url)); say('paired from the code on the glass'); id = await him.send('hello', hello); await him.heard('got', id); await him.heard('shown', id, 90); await until('the finished picture', async () => await bits(await end(hello)) === 0, 60); await picture('story'); return 'y'; }],
+      [/does your phone say it was shown/, 'y'],
       [/sent in their app/, 'y'], [/phone buzz/, 'n'], [/return to a verse/, 'y'],
       [/Press Enter once it has power/, async () => { await off(f); await power(f); return ''; }],
       [/Everything that matters works/, undefined]]);
     fine(r); const st = await web('/api/settings'), sp = await web('/api/status'); assert.equal(st.her_name, 'Someone'); say('settings survived', JSON.stringify({ name: st.her_name, verse_min: st.verse_min, quiet: [st.quiet_start, st.quiet_end] }), 'spotify', JSON.stringify(sp.spotify ?? sp.sp ?? {}).slice(0, 160));
-    await until('the story to come back after the power cut', async () => await bits(await end(hello)) === 0, 60); await hold(1200); await him.heard('heart', id, 60); say('a long press left a heart');
     await off(f); assert.ok(flash(f).includes('gf_fallback'), 'private settings were not kept'); for (const w of ['NOTES_TOPIC', 'fixture-topic']) assert.ok(!r.out.includes(w)); for (const w of ['fixture-refresh', 'fedcba98', 'test-network']) assert.ok(!r.out.includes(w), 'the installer printed something private');
+  },
+  // Two phones pair with the code on the glass, a story arrives, the power goes, a heart comes back.
+  async phones() {
+    project(true); const f = await installed(); await running(2); await web('/api/stage', { motion: true });
+    await hold(4500); await until('her code', async () => /keep\//.test(await scan() ?? '')); await picture('pairing'); say('her code scans'); await sleep(1500); await hold(4500);
+    const url = await until('his code', async () => { const u = await scan(); return /send\//.test(u ?? '') && u; }), him = await phone(readKey(url)); say('his code scans');
+    await him.line.tell({ c: 'hello', r: 'him' });   // as the app does on opening: the code goes away
+    const id = await him.send('hello', hello); await him.heard('got', id); await him.heard('shown', id, 90); await until('the finished picture', async () => await bits(await end(hello)) === 0, 60); assert.ok(+(await counts()).partial >= 8); await picture('story'); say('the story is on the glass, every pixel as drawn on the phone');
+    await off(f); await power(f); await until('the story to come back after a power cut', async () => await bits(await end(hello)) === 0, 90); await sleep(3000); await hold(1200); await him.heard('heart', id, 60); say('a long press left a heart');
+    assert.equal((await counts()).fault, 'none'); await off();
   },
   // Cable pulled while writing, then again, then both ways back.
   async rescue() {
@@ -141,17 +147,11 @@ const all = {
     await power(f, { download: true }); fine(await installer([...PORT, '-Undo'], [[/Type UNDO/, 'UNDO'], [/earlier program starts/, undefined]])); await off(f); await power(f); await until('the old program', async () => (await web('/api/settings')).her_name === 'Changed since'); await until('no trace of the new one', async () => !(await web('/api/install-check')).version); await off(f); say('undone, settings kept');
     await power(f, { download: true }); fine(await installer([...PORT, '-Restore'], [[/Type RESTORE/, 'RESTORE'], [/Every byte matches/, undefined]])); await off(f); assert.equal(region(flash(f), 0, 1 << 24), region(half, 0, 1 << 24)); say('restored exactly');
   },
-  // Boards and settings that are not what the installer expects.
+  // Startup code from another version: keep it (no wireless updates), then replace it.
+  // Everything the installer refuses outright is in tools/install/test_installer.py.
   async odd() {
-    project(false); const f = oldFlash(), good = flash(f); const put = b => { writeFileSync(f, b); return power(f, { download: true }); };
-    const refuse = async (what, b, words, answers = []) => { await put(b); const r = await installer(PORT, answers); assert.equal(r.code, 1, r.out); assert.match(r.out, words); await off(f); assert.equal(region(flash(f), 0, 1 << 24), region(b, 0, 1 << 24), what + ': it wrote something'); say('refused, unchanged:', what); };
-    await refuse('no secrets.h', good, /no secrets\.h to carry it over/);
-    const blank = Buffer.alloc(1 << 24, 255); blank.set(good.subarray(0, 0x8000)); await refuse('an empty board', blank, /laid out differently/);
-    mkdirSync(at('project/Spotify_Frame')); writeFileSync(at('project/Spotify_Frame/secrets.h'), readFileSync(path.join(OLD, 'secrets.h'), 'utf8').replace('fixture-refresh', 'another-refresh'));
-    await refuse('other private settings, answered no', good, /differ between secrets\.h[\s\S]*Spotify sign-in/, [[/Use the ones in secrets/, 'n']]);
-    await refuse('no at the last question', good, /Stopped before writing/, [[/Use the ones/, 'y'], [/Type INSTALL/, 'no thanks']]);
-    // Startup code from another version: keep it (no wireless updates), then replace it.
-    cpSync(path.join(OLD, 'secrets.h'), at('project/Spotify_Frame/secrets.h')); const b = Buffer.from(good), boot = Buffer.from(b.subarray(0, 0x8000)), seal = execFileSync(path.join(HOME, 'python/bin/python'), ['-B', '-c', `import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'tools/install'))}); import blanks; b=bytearray(sys.stdin.buffer.read()); i=b.index(b'v5.'); b[i:i+3]=b'v4.'; sys.stdout.buffer.write(blanks.seal(bytes(b)))`], { input: boot, maxBuffer: 1 << 20 }); b.set(seal);
+    project(true); const f = oldFlash(), good = flash(f), put = b => { writeFileSync(f, b); return power(f, { download: true }); };
+    const b = Buffer.from(good), boot = Buffer.from(b.subarray(0, 0x8000)), seal = execFileSync(path.join(HOME, 'python/bin/python'), ['-B', '-c', `import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'tools/install'))}); import blanks; b=bytearray(sys.stdin.buffer.read()); i=b.index(b'v5.'); b[i:i+3]=b'v4.'; sys.stdout.buffer.write(blanks.seal(bytes(b)))`], { input: boot, maxBuffer: 1 << 20 }); b.set(seal);
     await put(b); fine(await installer(PORT, [[/Replace the startup code/, 'n'], [/Type INSTALL/, 'INSTALL'], [/Restart the frame now/, async () => { await off(f); await power(f); }], [/Updates over Wi-Fi are off/, undefined], [/first checks/, 'n']])); await off(f); assert.equal(region(flash(f), 0, 0x8000), region(b, 0, 0x8000)); say('kept the other startup code, updates off');
     await power(f, { download: true }); fine(await installer(PORT, [[/running version 2\.1/, undefined], [/Replace the startup code/, 'y'], [/Type INSTALL/, 'INSTALL'], [/Restart the frame now/, async () => { await off(f); await power(f); }], [/Ready for updates over Wi-Fi/, undefined], [/first checks/, 'n']])); await off(f); assert.equal(region(flash(f), 0, 0x8000), region(good, 0, 0x8000)); say('replaced it, updates on, installed over itself');
   },

@@ -134,7 +134,7 @@ function flush() { return sending ??= (async () => { await null; try {
     await line.sendItem(pack(i.meta, i.reel), { from: i.parts, progress: () => { i.parts++; } }).then(() => { i.posted = now(); i.stuck = ''; }, e => { i.stuck = e.message; throw e; }).finally(() => store.put(i)); if (tab === 'sent') drawSent(); }
 } catch { clearTimeout(flush.t); flush.t = setTimeout(flush, 25000); if (tab === 'sent') drawSent(); } finally { sending = null; } })(); }
 addEventListener('online', () => flush()); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { hello(); flush(); } });
-const hello = () => line?.tell({ c: 'hello' }).catch(() => {});
+const hello = () => line?.tell({ c: 'hello', r: 'him' }).catch(() => {});
 
 async function heard({ json: e }) {
   if (!e) return; const i = items.find(x => x.id === e.i), mark = async (o) => { if (i) { Object.assign(i, o); await store.put(i); } }; await store.set('heard', heardAt = Math.max(heardAt, e.t || now()));

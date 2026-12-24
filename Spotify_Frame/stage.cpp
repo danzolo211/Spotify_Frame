@@ -31,6 +31,8 @@ static uint32_t settleAt = 0;
 static uint32_t turnAt = 0;             // the next page of a long letter
 static uint32_t pairUntil = 0;
 static Mode pairedFrom = MODE_VERSE;
+static bool pairHis = false;
+static uint32_t pairSince = 0;
 // Wear.
 static uint32_t hourStart = 0, dayStart = 0;
 static uint16_t stepsHour = 0, stepsDay = 0;
@@ -295,6 +297,8 @@ void stagePair(bool his) {
   if (playing) return;
   if (app.mode != MODE_PAIR) pairedFrom = app.mode;
   turnAt = settleAt = 0;
+  pairHis = his;
+  pairSince = clockNow();
   app.mode = MODE_PAIR;
   const String url = String(APP_URL) + (his ? "send/#k=" : "keep/#k=") + relayKeyText();
   renderPairing(url, his, settings.herName);
@@ -363,7 +367,12 @@ static void obey(const JsonDocument& d) {
   if (now && (sent + 14 * 86400UL < now || sent > now + 86400)) return;
   Moment* m = momentIdOk(id) ? momentById(id) : nullptr;
 
-  if (c == "hello") stateWanted = true;
+  if (c == "hello") {
+    stateWanted = true;
+    // The phone the code is meant for has it. Put the code away, so that what is sent next can be seen.
+    const char* who = d["r"] | "";
+    if (app.mode == MODE_PAIR && pairSince && sent + 30 > pairSince && !strcmp(who, pairHis ? "him" : "her")) pairUntil = millis() | 1;
+  }
   else if (c == "heart" && m && m->shown) {
     const bool on = d["on"] | true;
     if (on != bool(m->flags & M_HEART)) { m->flags ^= M_HEART; m->flags |= M_SEEN; momentsSave(); if (on) pushKnock(PUSH_HIM); }

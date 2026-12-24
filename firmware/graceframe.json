@@ -1,6 +1,6 @@
 {
   "app": "graceframe.bin",
-  "app_sha256": "1ce0e022bd95e68ce38f9280a14124a3fb717f51fda6c9f2f420d90c85aad0b0",
+  "app_sha256": "e5ce017e59c7b1dbb06591bf000f81727e545ee069000ca98a9ce534036510f4",
   "bootloader": "bootloader.bin",
   "bootloader_image_sha256": "31b3c1be45dc5a76aa85c82540d6787b675e711eaf11021a5eea7e36f469c6de",
   "bootloader_sha256": "31b3c1be45dc5a76aa85c82540d6787b675e711eaf11021a5eea7e36f469c6de",
