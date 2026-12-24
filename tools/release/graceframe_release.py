@@ -9,12 +9,12 @@ import sys
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools" / "migration"))
+sys.path.insert(0, str(ROOT / "tools" / "install"))
 from migration_core import (canonical_table, check_table, image_bytes, require,
                             sha256, TABLE_OFFSET, MigrationError)
 
 DATA = ROOT / "Spotify_Frame" / "data"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 CHANNEL = b"graceframe-s3-16m-ota-v1\n"
 APP_FILES = {
     "index.html": "text/html; charset=utf-8",
@@ -60,7 +60,7 @@ def config(args, assets):
         asset_hash.update(path.encode() + b"\0" + mime.encode() + b"\0" + bytes.fromhex(sha256(data)))
     config = {"version": args.version, "sequence": args.sequence, "assets": asset_hash.hexdigest(),
               "mode": args.mode, "base": "", "public_key": "", "ca": "", "bootloader": ""}
-    if args.mode == "offline":
+    if args.mode in ("offline", "blank"):
         require(args.sequence == 0 and not any((args.base, args.ca, args.public_key, args.bootloader_region)),
                 "Offline asset builds have no release trust settings.")
     else:
@@ -106,6 +106,13 @@ def prepare(args):
     for macro, key in (("BASE", "base"), ("VERSION", "version"), ("CA", "ca"), ("PUBLIC_KEY", "public_key"),
                        ("BOOTLOADER_SHA256", "bootloader"), ("BUILD_MARKER", "marker")):
         header.append(f"#define GRACEFRAME_OTA_{macro} {json.dumps(build[key], ensure_ascii=True)}")
+    if args.mode == "blank":
+        header = ["#pragma once", "#include <stddef.h>", "#include <stdint.h>", '#include "blanks.h"',
+                  "#define GRACEFRAME_BLANKS 1", "#define GRACEFRAME_OTA_ASSETS 1",
+                  "#define GRACEFRAME_OTA_BOOTLOADER_VERIFIED 1", '#define GRACEFRAME_OTA_CA ""']
+        header += [f"#define GRACEFRAME_OTA_{macro} blanks.{field}" for macro, field in (
+            ("SEQUENCE", "sequence"), ("BASE", "base"), ("VERSION", "version"), ("PUBLIC_KEY", "key"),
+            ("BOOTLOADER_SHA256", "bootloader"), ("BUILD_MARKER", "marker"))]
     header += [
         "#ifdef GRACEFRAME_OTA_DEFINE_ASSETS",
         "namespace graceframe::ota {",
@@ -175,7 +182,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     compiler = commands.add_parser("prepare")
-    compiler.add_argument("--mode", choices=("offline", "migration", "staging", "release"), default="offline")
+    compiler.add_argument("--mode", choices=("blank", "offline", "migration", "staging", "release"), default="offline")
     compiler.add_argument("--sequence", type=int, default=0)
     compiler.add_argument("--version", default=VERSION)
     compiler.add_argument("--base")

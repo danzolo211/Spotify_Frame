@@ -6,7 +6,7 @@ bool persistPrivateConfig() {
   static constexpr Seed seeds[] = {
     {"wifi_ssid", WIFI_SSID}, {"wifi_pass", WIFI_PASS},
     {"sp_id", SP_CLIENT_ID}, {"sp_secret", SP_CLIENT_SECRET},
-    {"sp_refresh", SP_REFRESH_TOKEN}, {"note_topic", NOTES_TOPIC},
+    {"sp_refresh", SP_REFRESH_TOKEN},
   };
 
   bool any = false;

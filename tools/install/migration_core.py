@@ -107,7 +107,7 @@ class Identity:
         require(isinstance(self.usb_instance, str) and
                 re.fullmatch(r"USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}(?:&MI_[0-9A-F]{2})?\\[^\\\s]+",
                              self.usb_instance),
-                "Expected an exact Windows USB device instance ID in uppercase.")
+                "Expected a USB device description.")
         require(isinstance(self.mac, str) and re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",
                 self.mac) and self.mac not in ("00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"),
                 "Expected the ESP32-S3 base MAC.")
@@ -164,11 +164,19 @@ def exact_read(device, offset, size):
     return data
 
 
+def holds(device, offset, data):
+    """Does the flash hold exactly this? The chip works out its own checksum when it can,
+    which is a second opinion as well as many minutes quicker than sending it all again."""
+    digest = getattr(device, "digest", None)
+    if digest:
+        return digest(offset, len(data)) == hashlib.md5(data).hexdigest()
+    return exact_read(device, offset, len(data)) == bytes(data)
+
+
 def capture(device):
     first = exact_read(device, 0, FLASH_BYTES)
     device.assert_identity()
-    second = exact_read(device, 0, FLASH_BYTES)
-    require(first == second and sha256(first) == sha256(second), "The two full flash reads differ.")
+    require(holds(device, 0, first), "The backup does not match the frame. Check the cable and start again.")
     snapshot_slot(first, device.identity)
     return first
 
@@ -176,24 +184,31 @@ def capture(device):
 def backup_metadata(blob, identity):
     snapshot_slot(blob, identity)
     return {"schema": 1, "identity": asdict(identity), "bytes": FLASH_BYTES,
-            "full_reads": 2, "sha256": sha256(blob)}
+            "sha256": sha256(blob)}
 
 
 def verify_backup(blob, metadata):
     identity = Identity(**metadata["identity"])
-    require(metadata == backup_metadata(blob, identity), "Recovery image metadata or SHA-256 differs.")
+    # Backups made by the 2.0 installer also counted their reads.
+    require({k: v for k, v in metadata.items() if k != "full_reads"} == backup_metadata(blob, identity), "Recovery image metadata or SHA-256 differs.")
     return identity
 
 
 def write_verified(device, offset, data):
     device.assert_identity()
     device.write(offset, data)
-    require(exact_read(device, offset, len(data)) == data, "Flash write readback differs.")
+    require(holds(device, offset, data), "What was written does not read back the same.")
 
 
-def migrate(device, backup, app, bootloader_digest, confirm):
+def migrate(device, backup, app, bootloader_digest, confirm, bootloader=None):
+    """Write the other slot, then point the frame at it. Nothing else changes.
+    With bootloader, the startup code is replaced too (its whole 32 KB region)."""
     legacy_slot = snapshot_slot(backup, device.identity)
-    require(sha256(image_bytes(backup[:TABLE_OFFSET], app=False)) == bootloader_digest,
+    if bootloader:
+        require(len(bootloader) == TABLE_OFFSET, "Expected a full bootloader region.")
+        image_bytes(bootloader, app=False, revision=device.identity.revision)
+    require(bootloader_digest is None or
+            sha256(image_bytes(bootloader or backup[:TABLE_OFFSET], app=False)) == bootloader_digest,
             "Legacy bootloader differs from the reviewed compatible bootloader.")
     image_bytes(app, app=True, revision=device.identity.revision, standalone=True)
     selector = backup[OTA_OFFSET:OTA_OFFSET + 2 * SECTOR]
@@ -202,27 +217,30 @@ def migrate(device, backup, app, bootloader_digest, confirm):
     selector_offset = OTA_OFFSET + (SECTOR if active_record == 0 else 0)
     require(sequence + 1 < 0xFFFFFFFF, "OTA sequence cannot be advanced safely.")
     new_selector = ota_sector(sequence + 1)
-    require(exact_read(device, 0, FLASH_BYTES) == backup,
-            "Current flash differs from the verified pre-migration snapshot.")
+    require(holds(device, 0, backup), "Current flash differs from the verified pre-migration snapshot.")
     confirm()
     app_region = app.ljust((len(app) + SECTOR - 1) // SECTOR * SECTOR, b"\xff")
     write_verified(device, target_offset, app_region)
+    if bootloader:
+        write_verified(device, 0, bootloader)
     write_verified(device, selector_offset, new_selector)
     # Check the whole chip while the legacy/migration app is still held in download mode.
     expected = bytearray(backup)
     expected[target_offset:target_offset + len(app_region)] = app_region
     expected[selector_offset:selector_offset + SECTOR] = new_selector
-    require(exact_read(device, 0, FLASH_BYTES) == expected,
+    if bootloader:
+        expected[:TABLE_OFFSET] = bootloader
+    require(holds(device, 0, expected),
             "Final readback differs outside the planned app and selector writes. Keep download mode.")
 
 
 def rollback(device, backup, confirm):
     slot = snapshot_slot(backup, device.identity)
-    require(exact_read(device, 0, TABLE_OFFSET) == backup[:TABLE_OFFSET],
+    require(holds(device, 0, backup[:TABLE_OFFSET]),
             "Original bootloader region changed. Use verified full recovery.")
     check_live_table(exact_read(device, TABLE_OFFSET, SECTOR))
     offset = SLOT_OFFSETS[slot]
-    require(exact_read(device, offset, SLOT_BYTES) == backup[offset:offset + SLOT_BYTES],
+    require(holds(device, offset, backup[offset:offset + SLOT_BYTES]),
             "Original app slot changed. Use verified full recovery.")
     original = backup[OTA_OFFSET:OTA_OFFSET + 2 * SECTOR]
     current = exact_read(device, OTA_OFFSET, 2 * SECTOR)

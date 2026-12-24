@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <atomic>
+#include <esp_crt_bundle.h>
 #include <esp_flash.h>
 #include <esp_http_client.h>
 #include <esp_ota_ops.h>
@@ -30,7 +31,7 @@
 
 #if GRACEFRAME_OTA_PUBLIC_BUILD
 static_assert(!*WIFI_SSID && !*WIFI_PASS && !*SP_CLIENT_ID && !*SP_CLIENT_SECRET &&
-              !*SP_REFRESH_TOKEN && !*NOTES_TOPIC,
+              !*SP_REFRESH_TOKEN,
               "Use a credential-free sketch directory for published OTA firmware.");
 #endif
 
@@ -49,7 +50,11 @@ constexpr size_t BootloaderBytes = 0x8000;
 constexpr char JournalNamespace[] = "gf_ota";
 constexpr char JournalKey[] = "trial_v1";
 
+#if GRACEFRAME_BLANKS
+const char* const buildMarker = blanks.marker;
+#else
 [[gnu::used]] const char buildMarker[] = GRACEFRAME_OTA_BUILD_MARKER;
+#endif
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 OtaStatus status;
 const esp_partition_t* stagedPartition = nullptr;
@@ -134,8 +139,8 @@ const esp_partition_t* updateTarget() {
 
 bool verifiedBootloader() {
 #if CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE && GRACEFRAME_OTA_BOOTLOADER_VERIFIED
-  constexpr char expected[] = GRACEFRAME_OTA_BOOTLOADER_SHA256;
-  static_assert(sizeof expected == 65, "Expected full bootloader-region SHA-256");
+  const char* expected = GRACEFRAME_OTA_BOOTLOADER_SHA256;
+  if (strlen(expected) != 64) return false;
   uint8_t buffer[512];
   uint8_t digest[32];
   mbedtls_sha256_context sha;
@@ -190,7 +195,11 @@ class Response {
     if (n < 0 || static_cast<size_t>(n) >= sizeof url) return false;
     esp_http_client_config_t config = {};
     config.url = url;
-    config.cert_pem = GRACEFRAME_OTA_CA;
+    // Any public authority will do. What makes an update genuine is its
+    // signature, and a frame that hangs on a wall for years must outlive its
+    // host's choice of certificate. A bench can still insist on its own.
+    if (*GRACEFRAME_OTA_CA) config.cert_pem = GRACEFRAME_OTA_CA;
+    else config.crt_bundle_attach = esp_crt_bundle_attach;
     config.transport_type = HTTP_TRANSPORT_OVER_SSL;
     config.disable_auto_redirect = true;
     config.timeout_ms = 8000;
@@ -234,11 +243,11 @@ bool verifySignature(const char* manifest, size_t size, const uint8_t* signature
                      size_t signatureSize) {
   uint8_t digest[32];
   if (mbedtls_sha256(reinterpret_cast<const uint8_t*>(manifest), size, digest, 0)) return false;
-  constexpr char pem[] = GRACEFRAME_OTA_PUBLIC_KEY;
+  const char* pem = GRACEFRAME_OTA_PUBLIC_KEY;
   mbedtls_pk_context key;
   mbedtls_pk_init(&key);
   const bool valid = mbedtls_pk_parse_public_key(&key, reinterpret_cast<const uint8_t*>(pem),
-                                                sizeof pem) == 0 &&
+                                                strlen(pem) + 1) == 0 &&
       mbedtls_pk_can_do(&key, MBEDTLS_PK_ECDSA) &&
       mbedtls_pk_get_bitlen(&key) == 256 &&
       mbedtls_pk_verify(&key, MBEDTLS_MD_SHA256, digest, sizeof digest,
@@ -421,7 +430,7 @@ void otaBootCheck() {
   const char markerByte = *static_cast<const volatile char*>(buildMarker);
   const bool trusted = markerByte == 'G' && GRACEFRAME_OTA_SEQUENCE > 0 &&
       strncmp(GRACEFRAME_OTA_BASE, "https://", 8) == 0 &&
-      *GRACEFRAME_OTA_CA && *GRACEFRAME_OTA_PUBLIC_KEY && otaAssetsBundled() &&
+      *GRACEFRAME_OTA_PUBLIC_KEY && otaAssetsBundled() &&
       provisionedFlash() && matchingLayout() && verifiedBootloader();
 
   esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;

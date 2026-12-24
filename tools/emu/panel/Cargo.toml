@@ -1,0 +1,20 @@
+# A virtual Waveshare 4.2" V2 (SSD1683) for Espressif's esp-emu, so the compiled
+# firmware, byte for byte the one that ships, can draw on something.
+[workspace]
+
+[package]
+name = "panel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+esp-part = { path = "esp-part" }   # linked in by tools/emu/bench.py
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
