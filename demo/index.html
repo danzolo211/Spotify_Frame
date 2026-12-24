@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grace Frame, try it</title><meta name="robots" content="noindex">
+<link rel="icon" href="../keep/icon.png"><link rel="stylesheet" href="../studio/app.css">
+<style>
+body { padding: 0; background: linear-gradient(var(--wall), var(--wall) 74%, #7a5b41 74%, #5f4530); min-height: 100vh; }
+.room { display: grid; grid-template-columns: 390px minmax(340px, 560px) 390px; gap: 34px; justify-content: center; align-items: center; min-height: 100vh; padding: 24px; }
+.phone { background: #161a18; border-radius: 44px; padding: 11px; box-shadow: 0 24px 40px -16px #0b140f90; } .phone iframe { width: 100%; height: min(760px, calc(100vh - 120px)); border: 0; border-radius: 34px; display: block; background: #b7c6bb; }
+.who { text-align: center; font: 400 21px var(--serif); margin-bottom: 10px; color: var(--on-wall); } .stand { width: 62%; height: 15px; margin: 0 auto; background: linear-gradient(#5d432b, #46311f); border-radius: 0 0 8px 8px; }
+.press { display: flex; gap: 8px; justify-content: center; margin-top: 26px; flex-wrap: wrap; } .press .btn { background: var(--paper); color: var(--ink); } .note { text-align: center; color: #f3eee6; font-size: 14px; margin: 16px auto 0; max-width: 430px; }
+.pick { display: none; } @media (max-width: 1180px) { body { background: linear-gradient(var(--wall), var(--wall-2)); } .room { grid-template-columns: minmax(0, 520px); min-height: 0; } .note { color: var(--on-wall-soft); } .phone iframe { height: 760px; } }
+</style>
+</head>
+<body><main class="room">
+<section><p class="who">His phone</p><div class="phone"><iframe title="His app" id="his"></iframe></div></section>
+<section><div class="frame"><div class="mat"><canvas id="glass" aria-label="The frame"></canvas></div></div><div class="stand"></div>
+<div class="press"><button class="btn" id="tap">Tap its button</button><button class="btn" id="hold">Hold it</button></div>
+<p class="note">Everything here is a stand-in running in this page. The pictures, the pacing and the sealed messages are the real ones; nothing is sent anywhere.</p></section>
+<section><p class="who">Her phone</p><div class="phone"><iframe title="Her app" id="hers"></iframe></div></section>
+</main>
+<script type="module">
+import { Glass, wall } from '../studio/ui.js'; import { openHub, DemoFrame } from '../studio/demo.js'; import { sample } from './samples.js'; import { Ink } from '../studio/ink.js'; import { heart } from '../studio/world.js'; import { makeCard } from '../studio/cards.js'; import { encode, decode } from '../studio/reel.js';
+wall(); openHub(); const glass = new Glass(document.querySelector('#glass')), verse = await decode(await encode(makeCard('verse', { text: 'Are not two sparrows sold for a penny? Yet not one of them will fall to the ground apart from the will of your Father.', ref: 'Matthew 10:29' }))); glass.rest(verse);
+const stamp = on => { if (!on) return; const i = new Ink(); heart(i, 381, 281, 9, {}); for (let n = 0; n < 120000; n++) if (i.px[n]) glass.t[n] = 1; glass.paint(); };
+const frame = await new DemoFrame({ idle: () => glass.play(verse), show: async (film, i, quiet) => { if (quiet) { glass.rest(film); return stamp(i.heart); } await glass.play(film); stamp(i.heart); } }).start(); await sample(frame); frame.current = null;
+document.querySelector('#tap').onclick = () => { const i = frame.current ?? frame.items.filter(i => i.d).at(-1); if (i && !frame.busy) frame.present(i, false); }; document.querySelector('#hold').onclick = () => frame.current && frame.heart(frame.current); globalThis.demoFrame = frame;
+document.querySelector('#his').src = '../send/?demo'; document.querySelector('#hers').src = '../keep/?demo';
+</script></body></html>

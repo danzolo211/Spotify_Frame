@@ -29,7 +29,7 @@ export class Words {
     // a heart is set as wide as this stand-in
     const S = c.text.replace(/\u2665/g, 'O'), hearts = [...c.text].filter(ch => ch !== '\n' && ch !== ' ').map(ch => ch === '\u2665');
     const f = this.empty ? null : fit(face, S, { w: box[2], h: box[3] }, { min, max, leading, lines });
-    this.fits = this.empty || !!f; this.glyphs = []; if (!f) { this.beats = 0; return; }
+    this.fits = this.empty || !!f; if (!this.fits) Words.overflow = true; this.glyphs = []; if (!f) { this.beats = 0; return; }
     const a = ascent(face) * f.size, h = a + (f.lines.length - 1) * f.leading;
     const y0 = box[1] + (valign === 'middle' ? (box[3] - h - descent(face) * f.size * .6) / 2 : valign === 'bottom' ? box[3] - h - descent(face) * f.size * .6 : 0) + a;
     let word = 0, n = 0;
@@ -238,6 +238,7 @@ export const STORIES = {
   celebrate: {
     title: 'Hooray', blurb: 'Bunting spelled out a flag at a time. Good for birthdays.', hint: 'Happy Birthday', max: 26, sample: 'Happy Birthday',
     film(c) {
+      if (clean(c.text, 'sc').text.length > 26) Words.overflow = true;
       const f = new Film(), t = (clean(c.text, 'sc').text.replace(/\u2665/g, '') || 'Hooray').slice(0, 26).toUpperCase(), rows = t.length > 9 && / /.test(t) ? splitTwo(t) : [t];
       const flags = []; rows.forEach((r, n) => { const y = rows.length > 1 ? 24 + n * 62 : 44, W0 = Math.min(38, 372 / r.length), x0 = 200 - W0 * r.length / 2; [...r].forEach((ch, k) => ch !== ' ' && flags.push({ ch, x: x0 + (k + .5) * W0, w: W0 - 3, row: n, y })); });
       const string = (i, n) => { const y = rows.length > 1 ? 24 + n * 62 : 44; return x => y + 16 * (1 - ((x - 200) / 210) ** 2); };
@@ -345,7 +346,7 @@ function crown(i, x, y, w, a) { const m = chain(at(x, y), rot(a || 0), scale(w /
 // white space round a bird so weather and sunbeams never touch the drawing
 function halo(i, who, args) { if (!args) return; const m = new Ink(); who(m, ...args); grow(m, 5); for (let n = 0; n < i.px.length; n++) if (m.px[n]) i.px[n] = 0; }
 function haloPair(i, h, s) { halo(i, he, h); halo(i, she, s); }
-function grow(m, r) { // flood the outside, keep the inside, then widen
+export function grow(m, r) { // flood the outside, keep the inside, then widen
   const { w, h, px } = m, out = new Uint8Array(w * h), q = []; for (let x = 0; x < w; x++) q.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) q.push(y * w, y * w + w - 1);
   while (q.length) { const n = q.pop(); if (out[n] || px[n]) continue; out[n] = 1; const x = n % w; if (x) q.push(n - 1); if (x < w - 1) q.push(n + 1); if (n >= w) q.push(n - w); if (n < w * (h - 1)) q.push(n + w); }
   const s = px.map((_, n) => out[n] ? 0 : 1); px.fill(0);
@@ -365,5 +366,6 @@ function clearBox(i, w, below = 0) { if (w.empty || !w.glyphs.length) return; co
 
 export function make(kind, { text = '', date = new Date(), season = seasonOf(date), ...rest } = {}) {
   const s = STORIES[kind]; if (!s) throw Error('no story called ' + kind);
-  return s.film({ text, date, season, ...rest });
+  Words.overflow = false; const f = s.film({ text, date, season, ...rest });
+  f.lost = !!f.lost || Words.overflow; return f;      // words that did not fit are never dropped quietly
 }

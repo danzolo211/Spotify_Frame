@@ -23,8 +23,8 @@ export function unpack(item) { const n = item[0] | item[1] << 8; return { meta: 
 
 export class Line {
   // flip: speak as the frame does (tests and the demo)
-  static async open(key, { relay = RELAY, fetch = globalThis.fetch.bind(globalThis), flip = false } = {}) {
-    const l = new Line(); l.key = key; l.relay = relay; l.fetch = fetch; l.parts = new Map();
+  static async open(key, { relay = RELAY, fetch = globalThis.fetch.bind(globalThis), flip = false, source } = {}) {
+    const l = new Line(); l.source = source ?? ((topic, on) => { if (typeof EventSource === 'undefined') return null; const e = new EventSource(`${relay}/${topic}/sse`); e.onmessage = e.onopen = on; return e; }); l.key = key; l.relay = relay; l.fetch = fetch; l.parts = new Map();
     const base = await S.importKey('raw', unb64(key), 'HKDF', false, ['deriveBits']);
     const bits = async (info, n) => new Uint8Array(await S.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('graceframe/1'), info: te.encode(info) }, base, n * 8));
     const topic = async d => 'gf' + b64(await bits(d + ' topic', 16)), aes = async d => S.importKey('raw', await bits(d + ' key', 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -74,7 +74,7 @@ export class Line {
     const pull = async () => { if (!on) return; if (busy) { again = true; return; } busy = true; clearTimeout(timer);
       try { since = await this.poll(since, handle); status(true); } catch { status(false); }
       busy = false; if (again) { again = false; pull(); } else if (on) timer = setTimeout(pull, es?.readyState === 1 ? 60000 : 12000); };
-    const open = () => { if (typeof EventSource === 'undefined') return; es?.close(); es = new EventSource(`${this.relay}/${this.in.topic}/sse`); es.onmessage = pull; es.onopen = pull; };
+    const open = () => { es?.close(); es = this.source(this.in.topic, pull); };
     const wake = () => { if (document.visibilityState === 'visible') { open(); pull(); } else es?.close(); };
     globalThis.document?.addEventListener('visibilitychange', wake); open(); pull();
     return () => { on = false; clearTimeout(timer); es?.close(); globalThis.document?.removeEventListener('visibilitychange', wake); };

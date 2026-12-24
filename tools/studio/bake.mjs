@@ -2,11 +2,12 @@
 //   node tools/studio/bake.mjs [CONTACT_SHEET_PREFIX]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Ink, W, H, rect, ellipse, Path, hatch } from '../../studio/ink.js';
-import { make } from '../../studio/stories.js';
+import { make, grow } from '../../studio/stories.js';
 import { setLine } from '../../studio/type.js';
 import { moon, heart } from '../../studio/world.js';
 import { Film, encode, decode } from '../../studio/reel.js';
-import { sheet } from './png.js';
+import { sheet, png } from './png.js';
+import { sparrow } from '../../studio/sparrow.js';
 
 const root = new URL('../../', import.meta.url).pathname, SEASONS = ['winter', 'spring', 'summer', 'autumn'];
 const verses = Object.fromEntries([...readFileSync(root + 'Spotify_Frame/verses_more.h', 'utf8').matchAll(/\{("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*"), "\w+"\}/g)].map(m => [JSON.parse(m[1]), JSON.parse(m[2])]));
@@ -55,4 +56,8 @@ for (let k = 0; k < 30; k++) { const i = new Ink(); i.clear(1); moon(i, 326, 72,
 line.push(`extern const uint8_t SCENE_MOON[MOON_PHASES][MOON_BYTES * MOON_ROWS] PROGMEM = {\n${moons.join(',\n')}};`, `extern const uint8_t SCENE_MOON_X = ${MX / 8}, SCENE_MOON_Y = ${MY};`);
 writeFileSync(root + 'Spotify_Frame/scenes_data.cpp', out + '\n' + line.join('\n') + '\n');
 console.log(total, 'bytes in all');
+// The same verses for his app to choose from.
+writeFileSync(root + 'studio/verses.json', '[\n' + [...readFileSync(root + 'Spotify_Frame/verses_more.h', 'utf8').matchAll(/\{("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*"), ("\w+")\}/g)].map(m => '[' + m.slice(1, 4).join(',') + ']').join(',\n') + '\n]\n');
+// Icons: the two of them, on the wall.
+for (const [app, who] of [['send', ['he']], ['keep', ['he', 'she']]]) { const N = 512, i = new Ink(N, N), g = new Uint8Array(N * N * 3), set = (n, c) => g.set(c, n * 3); for (let n = 0; n < N * N; n++) set(n, [183, 198, 187]); const two = who.length > 1; for (const w of who) sparrow(i, w, { x: two ? (w === 'he' ? 176 : 336) : 252, y: 366, s: two ? 1.75 : 2.6, face: w === 'he' ? 1 : -1, eye: 'happy' }); const solid = i.clone(); grow(solid, 3); for (let n = 0; n < N * N; n++) if (solid.px[n]) set(n, i.px[n] ? [31, 35, 34] : [246, 246, 241]); writeFileSync(`${root}${app}/icon.png`, png(N, N, g, 3)); }
 if (process.argv[2]) for (const [k, s] of Object.entries(shots)) sheet(`${process.argv[2]}-${k}.png`, s, 4, 1);

@@ -1,0 +1,13 @@
+{
+  "id": "/Spotify_Frame/keep/",
+  "name": "Our frame",
+  "short_name": "Our frame",
+  "display": "standalone",
+  "scope": "./",
+  "background_color": "#b7c6bb",
+  "theme_color": "#b7c6bb",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

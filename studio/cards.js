@@ -61,7 +61,7 @@ export function verseLayout(text, { min = 17, max = 30, box = { x: 24, y: 46, w:
 
 export const CARDS = {
   tag: {
-    title: 'A tag on the branch', blurb: 'Your words, hung where they\u2019ll see it.', hint: 'Write something small', max: 170, sample: 'Coffee\u2019s on me Saturday. Wear the green sweater.',
+    title: 'A tag on the branch', blurb: 'Your words, hung where she\u2019ll see it.', hint: 'Write something small', max: 170, sample: 'Coffee\u2019s on me Saturday. Wear the green sweater.',
     film(c) {
       const f = new Film(), y = 74, words = new Words(c.text, { box: [58, 122, 284, 138], max: 42, beats: 10 });
       const S = (swing, up) => i => { const top = branch(i, { y, season: c.season, twigs: false }); tag(i, 200 + swing, 106, 316, 172, { string: 24, a: swing * -.004, dx: -swing });
@@ -84,7 +84,7 @@ export const CARDS = {
       const f = new Film(), t = clean(c.text).text, size = 27, w = Math.min(330, measure('hand', t, size)); const k = size * Math.min(1, 330 / Math.max(1, measure('hand', t, size)));
       const S = (eye, words) => i => { const g = 268; i.stroke(new Path().M(248, g).Q(320, g - 2, 408, g + 1), 1.6); grass(i, g, 262, 400, 4, 7); const b = sparrow(i, 'he', { x: 326, y: g + 1, s: .82, face: -1, eye, head: eye === 'open' ? 0 : -4 });
         if (words) setLine(i, 'hand', t, 252, 178, k, { align: 'right', hand: .8 }); };
-      f.page(S('open', 0), 1.4); f.next(S('happy', 1), 0); return f;
+      f.page(S('open', 0), 1.4); f.next(S('happy', 1), 0); f.lost = k < 15; return f;
     },
   },
   postcard: {
@@ -187,4 +187,4 @@ export function tree(ink, items, { season = 'summer', birds = true, plan = treeP
   if (birds) { sparrow(ink, 'he', { x: 306, y: g + 5, s: .5, face: -1, eye: 'look-up', head: -10 }); sparrow(ink, 'she', { x: 344, y: g + 5, s: .5, face: -1, eye: 'look-up', head: -10 }); }
 }
 
-export function makeCard(kind, { text = '', date = new Date(), season = seasonOf(date), ...rest } = {}) { return CARDS[kind].film({ text, date, season, ...rest }); }
+export function makeCard(kind, { text = '', date = new Date(), season = seasonOf(date), ...rest } = {}) { Words.overflow = false; const f = CARDS[kind].film({ text, date, season, ...rest }); f.lost = !!f.lost || Words.overflow; return f; }
