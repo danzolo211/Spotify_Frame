@@ -140,7 +140,7 @@ const all = {
   // Cable pulled while writing, then again, then both ways back.
   async rescue() {
     project(true); const f = oldFlash(), before = flash(f); await power(f, { download: true });
-    const p = installer(PORT, [[/Type INSTALL/, 'INSTALL'], [/Leave the cable in/, async () => { await sleep(4000); await off(f + '.cut').catch(() => {}); if (emu) await off(); }]]); let r = await p; assert.equal(r.code, 1); assert.match(r.out, /being written to[\s\S]*Undo|lost/); say('the cable came out while writing');
+    const p = installer(PORT, [[/Type INSTALL/, 'INSTALL'], [/Leave the cable in/, async () => { await sleep(4000); await off(f + '.cut').catch(() => {}); if (emu) await off(); }]]); let r = await p; assert.equal(r.code, 1); assert.match(r.out, /being written to[\s\S]*Restore|lost/); say('the cable came out while writing');
     assert.ok(existsSync(f + '.cut')); const half = flash(f + '.cut'); assert.notEqual(region(half, 0x310000, 0x300000), region(before, 0x310000, 0x300000), 'it was not caught writing'); assert.equal(region(half, 0, 0x310000), region(before, 0, 0x310000));
     await power(f + '.cut'); await until('the old program', async () => (await web('/api/status')).mode); await until('its verse', async () => +(await counts()).full >= 3); await off(); say('the old program still starts');
     cpSync(f + '.cut', f); await power(f, { download: true }); fine(await installer(PORT, [[/Type INSTALL/, 'INSTALL'], [/Restart the frame now/, async () => { await off(f); await power(f); }], [/first checks together/, 'n']])); await web('/api/settings', { her_name: 'Changed since' }); await sleep(3000); await off(f); say('a second try worked');

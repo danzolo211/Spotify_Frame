@@ -1,136 +1,23 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GraceFrame — for Emily</title>
+<!-- The card that goes with the frame. Open it over http (python -m http.server), print at 5 x 7 inches, both sides.
+     The words are yours to change. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>For Emily</title>
 <style>
-  :root{ --paper:#f6f1e7; --paper2:#fffdf8; --ink:#2b2620; --soft:#6b6156;
-         --line:#d9cdb6; --gold:#a8874f; }
-  *{ box-sizing:border-box; }
-  body{ margin:0; background:var(--paper); color:var(--ink);
-        font-family:Georgia,"Iowan Old Style","Times New Roman",serif;
-        font-size:16px; line-height:1.55; }
-  .sheet{ max-width:720px; margin:0 auto; padding:40px 34px 48px; }
-  .brand{ font-family:"Snell Roundhand","Segoe Script","Bradley Hand",cursive;
-           font-size:40px; text-align:center; margin:0; }
-  .cross{ text-align:center; font-size:26px; color:var(--gold); margin:0 0 2px; }
-  .lede{ text-align:center; color:var(--soft); font-style:italic;
-         margin:2px 0 26px; }
-  h2{ font-size:14px; letter-spacing:.16em; text-transform:uppercase;
-      color:var(--gold); border-bottom:1px solid var(--line);
-      padding-bottom:6px; margin:30px 0 12px; }
-  p{ margin:10px 0; }
-  ol{ margin:10px 0 10px 4px; padding-left:22px; }
-  ol li{ margin:12px 0; }
-  .step b{ display:inline; }
-  .card{ background:var(--paper2); border:1px solid var(--line);
-         border-radius:14px; padding:18px 20px; margin:14px 0; }
-  .qrwrap{ text-align:center; margin:8px 0 4px; }
-  .qrwrap img{ width:210px; height:210px; border:1px solid var(--line);
-               border-radius:12px; background:#fff; padding:8px; }
-  .qrcap{ text-align:center; color:var(--soft); font-size:14px; margin-top:6px; }
-  .tag{ display:inline-block; background:var(--ink); color:var(--paper);
-        border-radius:8px; padding:2px 9px; font-size:13px;
-        font-family:Georgia,serif; letter-spacing:.02em; }
-  .muted{ color:var(--soft); }
-  .sign{ margin-top:30px; text-align:center; color:var(--soft); font-style:italic; }
-  hr{ border:0; border-top:1px solid var(--line); margin:26px 0; }
-  @media print{ body{ background:#fff; } .sheet{ padding:24px; } }
-</style>
-</head>
-<body>
-<div class="sheet">
-
-  <div class="cross">&#10013;&#65039;</div>
-  <p class="brand">GraceFrame</p>
-  <p class="lede">A little frame that shows your music, and Scripture over your day.</p>
-
-  <p>Hi Emily,</p>
-  <p>This is a small e-ink picture frame I made for you. When you play music on
-     Spotify, it shows what&rsquo;s playing &mdash; the album art, the song, lyrics when
-     they&rsquo;re available, and how far along it is. When the music stops, it quietly turns into a Bible verse over a
-     hand-drawn scene, and changes to a new one every so often. It also has a tiny
-     phone app so you can browse verses, save the ones you like, choose the artwork,
-     and see messages that pop up on it.</p>
-  <p>It only takes a few minutes to set up. Just follow these steps in order.</p>
-
-  <h2>Step 1 &nbsp;&middot;&nbsp; Plug it in</h2>
-  <p>Connect the frame to power with the USB-C cable (any phone charger or a laptop
-     port works). After a few seconds it wakes up and shows a welcome screen.</p>
-
-  <h2>Step 2 &nbsp;&middot;&nbsp; Connect it to your Wi-Fi</h2>
-  <p>The frame will show a &ldquo;Let&rsquo;s get connected&rdquo; screen. On your phone:</p>
-  <ol>
-    <li class="step">Open your phone&rsquo;s <b>Wi-Fi settings</b> and tap the network named
-        <span class="tag">GraceFrame-Setup</span>.</li>
-    <li class="step">A setup page opens by itself (if it doesn&rsquo;t, open your browser
-        and it&rsquo;ll appear). Pick <b>your home Wi-Fi</b> from the list &mdash; or type its
-        name if you don&rsquo;t see it &mdash; and enter your Wi-Fi <b>password</b>.
-        <span class="muted">(Choose the <b>2.4&nbsp;GHz</b> network if yours lists two.
-        You&rsquo;re typing your password into the frame, not sending it to anyone.)</span></li>
-    <li class="step">Tap <b>Save &amp; Connect</b>. The frame restarts, joins your Wi-Fi,
-        then shows a connected screen with its address.
-        <span class="muted">If the &ldquo;GraceFrame-Setup&rdquo; screen comes back, the password
-        was probably mistyped &mdash; just do it once more.</span></li>
-  </ol>
-
-  <h2>Step 3 &nbsp;&middot;&nbsp; Put the app on your phone</h2>
-  <p>First make sure your phone is back on your <b>home Wi-Fi</b> (the same one you just
-     gave the frame). Then open the app one of two ways:</p>
-  <ol>
-    <li><b>Holding a paper copy?</b> Point your phone&rsquo;s camera at the square code
-        below, and tap the link that pops up.</li>
-    <li><b>Reading this on your phone?</b> Just tap
-        <a href="http://graceframe.local"><b>graceframe.local</b></a>
-        (or type <b>graceframe.local</b> into your browser).</li>
-  </ol>
-  <div class="card">
-    <div class="qrwrap"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAATYAAAE2CAIAAABk3in+AAAFWklEQVR4nO3dO27cShBAUcnQRhw5mf2vZJIXeSn0BmwCDy2ibpPn5Jqf5qInKFR/HsfxAVT9mH4BwBmJQppEIU2ikCZRSJMopEkU0iQKaRKFNIlCmkQhTaKQJlFIkyikSRTSJAppEoU0iUKaRCFNopAmUUiTKKRJFNIkCmkShTSJQppEIU2ikCZRSPu67qFfv35+3Mv7v98j73fleXf82x29T9/vCqcopEkU0iQKaRKFNIlCmkQhTaKQJlFIkyg8dbpoahpjRXNCaOWRr/vb6zRf1WtoIsopCmkShTSJQppEIU2ikCZRSJMopEkU0iQKaWPTRc0pn6bmhqGpT/L1sO+GUxTSJAppEoU0iUKaRCFNopAmUUiTKKRJFNKi00U7mpryae5bak7q7MgpCmkShTSJQppEIU2ikCZRSJMopEkU0iQKaaaLvk1zyuecCaE+pyikSRTSJAppEoU0iUKaRCFNopAmUUiTKKRFp4t23Hyz8ppXpnyue97m/+i94XdjhVMU0iQKaRKFNIlCmkQhTaKQJlFIkyikSRTSvu636WfK1B6g+z3v/b4bK5yikCZRSJMopEkU0iQKaRKFNIlCmkQhTaLw1Omip+2Yae7yaU7qPO27scIpCmkShTSJQppEIU2ikCZRSJMopEkU0iQKaZ/HcVz00HbbFO5Nu+6Rp25Vew295ql5KacopEkU0iQKaRKFNIlCmkQhTaKQJlFIkyg8dbronJ06u98yNnXn2tP2LTlFIU2ikCZRSJMopEkU0iQKaRKFNIlCmkQhbWx30TnzNN/1WTU3/Txtz9MKpyikSRTSJAppEoU0iUKaRCFNopAmUUiTKKR9PW0TTHPjzsqUz3XzQ/ebW3oltyKdc4pCmkQhTaKQJlFIkyikSRTSJAppEoU0iULa2HTRih3nWlZc946e9lmtmPo0nKKQJlFIkyikSRTSJAppEoU0iUKaRCFNopD2uJvRmtMnzVe1YuodvTf85pxzikKaRCFNopAmUUiTKKRJFNIkCmkShTSJQtqWu4uuszJfct1cy4rmq5qaEFoxNXvkFIU0iUKaRCFNopAmUUiTKKRJFNIkCmkShbSx6aLmbV87br6Z2qnTvL3ufdl/381owF/4oQtpEoU0iUKaRCFNopAmUUiTKKRJFNKiu4ua0yfXPfKO94itmJrU2fGzcopCmkQhTaKQJlFIkyikSRTSJAppEoU0icJTp4t23Naz451c56ZmYqbmpc41txOdc4pCmkQhTaKQJlFIkyikSRTSJAppEoU0icJTp4uasxpTEzNTE1HNWZzm/XTv5PYppyikSRTSJAppEoU0iUKaRCFNopAmUUiTKKSN3Yw2tVOnORG1MrnSnB9aed6pR365GQ34v/zQhTSJQppEIU2ikCZRSJMopEkU0iQKaWPTRed2nGtpmpof2nFO65zdRcBf+KELaRKFNIlCmkQhTaKQJlFIkyikSRTSotNF93PdbMrUZqNzOz5vk1MU0iQKaRKFNIlCmkQhTaKQJlFIkyikSRTSTBd9m6m9OM37vM7d76636zhFIU2ikCZRSJMopEkU0iQKaRKFNIlCmkQhLTpd1JyJuc51u4um3G/KZ4pTFNIkCmkShTSJQppEIU2ikCZRSJMopEkU0sami+43XzK1Q+i6T3JqZ9LUFqjmN9YpCmkShTSJQppEIU2ikCZRSJMopEkU0iQKaZ/HcUy/BuCfnKKQJlFIkyikSRTSJAppEoU0iUKaRCFNopAmUUiTKKRJFNIkCmkShTSJQppEIU2ikCZRSJMopEkU0iQKaRKFNIlCmkQhTaKQJlFIkyikSRTSJAofZX8AFuCVkoEeI9UAAAAASUVORK5CYII=" alt="Scan to open the GraceFrame app"></div>
-    <div class="qrcap">Opens your GraceFrame app &nbsp;&middot;&nbsp;
-      <a href="http://graceframe.local">graceframe.local</a></div>
-  </div>
-  <p>When the app opens, tap your browser&rsquo;s <b>Share</b> button and choose
-     <b>Add to Home Screen</b>. Now it lives on your phone like a real app, one tap away.
-     <span class="muted">(If &ldquo;graceframe.local&rdquo; won&rsquo;t open the first time, wait a
-     minute and try again &mdash; the frame just needs a moment to announce itself.)</span></p>
-
-  <h2>Your Music (Spotify)</h2>
-  <p><b>Your Spotify is already connected &mdash; you don&rsquo;t set anything up.</b>
-     To see your music on the frame:</p>
-  <ol>
-    <li>Open <b>Spotify</b> on your phone (or laptop, or any device you&rsquo;re signed
-        into with your account).</li>
-    <li><b>Play any song.</b></li>
-    <li>Glance at the frame &mdash; within a few seconds it shows the album art, the
-        song name, a progress bar, and synced lyrics for songs that have them.</li>
-  </ol>
-  <p>That&rsquo;s the whole thing. When you pause or stop, the frame drifts back to
-     Scripture after a few minutes.
-     <span class="muted">Nothing showing after ~10 seconds? Check that the song is
-     actually playing (not paused) and that it&rsquo;s on your own Spotify account.</span></p>
-
-  <h2>What the app can do</h2>
-  <ol>
-    <li><b>Now</b> &mdash; a live mirror of exactly what the frame is showing.</li>
-    <li><b>Verses</b> &mdash; search or browse every verse; tap the heart to save a
-        favorite (saved ones show up more often), or send one to the frame.</li>
-    <li><b>Scenes</b> &mdash; pick which hand-drawn artwork sits behind the words.</li>
-    <li><b>Notes</b> &mdash; every so often a little handwritten note will appear on the
-        frame (a hello from me). It stays a while, then the verses return. You can also
-        wave one away here.</li>
-    <li><b>Settings</b> &mdash; how often verses change, <b>quiet hours</b> (it rests at
-        night and holds one calm verse), and more.</li>
-  </ol>
-
-  <hr>
-  <p class="muted">Good to know: it&rsquo;s okay to leave it plugged in all the time &mdash; it
-     sips almost no power and looks after its own screen. If the power ever blips or
-     your router restarts, it sorts itself out and comes right back on its own.
-     Nothing you can do will break it.</p>
-
-  <p class="sign">Made for you, Emily &nbsp;&#10013;&#65039;</p>
-
+@font-face { font-family: Fell; src: url(studio/fonts/fell.woff) format('woff'); } @font-face { font-family: Fell; font-style: italic; src: url(studio/fonts/fell-italic.woff) format('woff'); }
+@page { size: 5in 7in; margin: 0; } * { box-sizing: border-box; margin: 0; }
+body { font: 14.2px/1.42 Fell, Palatino, Georgia, serif; color: #1f2322; background: #b7c6bb; display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; padding: 30px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.side { width: 5in; height: 7in; background: #fbfbf8; padding: .5in .55in; position: relative; overflow: hidden; box-shadow: 0 14px 30px -14px #10180f90; }
+@media print { body { padding: 0; gap: 0; display: block; background: none; } .side { box-shadow: none; break-after: page; } .side:last-of-type { break-after: auto; } }
+.front { display: flex; flex-direction: column; justify-content: space-between; } h1 { font-size: 40px; font-weight: 400; line-height: 1; } .front p { font-size: 18px; line-height: 1.42; margin-top: 15px; } .front canvas { width: 5in; margin: 0 -.55in -.5in; display: block; } .sign { font-style: italic; }
+h2 { font-size: 21px; font-weight: 400; line-height: 1.15; margin-top: 17px; } h2:first-child { margin-top: 0; } .back p, .back li { margin-top: 5px; } ol { padding-left: 1.25em; } b { font-weight: 400; font-style: italic; }
+</style></head><body>
+<div class="side front"><div><h1>Hi Emily,</h1><p>This is a small picture frame I made for you.</p><p>When you play Spotify, it shows the song. When the music stops, it goes back to a verse and a drawing.</p><p>And every so often, something from me will turn up on it.</p><p class="sign">Made for you.</p></div><canvas id="birds" width="1600" height="780"></canvas></div>
+<div class="side back">
+<h2>On your phone</h2><p>Everything I send is kept there too, so nothing is gone when the picture changes.</p><ol><li>On your home Wi-Fi, open <b>graceframe.local</b></li><li>Choose <b>Moments</b>, then <b>For the person who lives here</b></li><li>A square code appears on the frame. Point your camera at it and open the page</li><li>Share, then <b>Add to Home Screen</b>, and open it from there</li></ol>
+<h2>Things to try</h2><p>Tap the heart on one you like. I’ll know.</p><p>Tap <b>Show it on the frame again</b> to watch it once more.</p><p>Save a verse on <b>graceframe.local</b> and it comes round more often.</p>
+<h2>If you get a new router or password</h2><p>The frame will ask for help. In your phone’s Wi-Fi settings join <b>GraceFrame-Setup</b>, then pick your own network and type its password. If there are two, choose the 2.4 GHz one.</p>
+<h2>Otherwise</h2><p>Leave it plugged in. It rests at night and wakes up by itself, and if the power blinks, it comes back on its own.</p>
 </div>
-</body>
-</html>
+<script type="module">
+import { make } from './studio/stories.js'; const f = make('missyou', { text: '', season: 'summer' }), p = f.last.px, c = document.querySelector('#birds'), x = c.getContext('2d'); x.fillStyle = '#1f2322'; const top = 300 - 195; for (let y = top; y < 300; y++) for (let i = 0; i < 400; i++) if (p[y * 400 + i]) x.fillRect(i * 4, (y - top) * 4, 4, 4); document.body.dataset.ready = 1;
+</script></body></html>
