@@ -1,7 +1,7 @@
 // Made by tools/studio/stamp.mjs from studio/sw.template.js; do not edit.
 // Every release has its own complete copy of the app. A phone uses one release at
 // a time, whole, so it can never mix old and new files or be stuck between them.
-const V = '46d78e9e8f29', FILES = ["./","app.js","manifest.webmanifest","icon.png","../studio/app.css","../studio/fonts/fell.woff","../studio/fonts/fell-italic.woff","../studio/ui.js","../studio/line.js","../studio/ink.js","../studio/reel.js","../studio/type.js","../studio/faces.js","../studio/world.js","../studio/sparrow.js","../studio/stories.js","../studio/cards.js","../studio/vendor/jsqr.js"], NAME = 'graceframe-keep-', NOTE = ["Your frame","There is something new on it."];
+const V = '61ef70e23297', FILES = ["./","app.js","manifest.webmanifest","icon.png","../studio/app.css","../studio/fonts/fell.woff","../studio/fonts/fell-italic.woff","../studio/ui.js","../studio/line.js","../studio/ink.js","../studio/reel.js","../studio/type.js","../studio/faces.js","../studio/world.js","../studio/sparrow.js","../studio/stories.js","../studio/cards.js","../studio/vendor/jsqr.js"], NAME = 'graceframe-keep-', NOTE = ["Your frame","There is something new on it."];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME + V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith(NAME) && k !== NAME + V) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', e => {

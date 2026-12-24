@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grace Frame, everything it can show</title><meta name="robots" content="noindex">
+<link rel="icon" href="../keep/icon.png"><link rel="stylesheet" href="../studio/app.css">
+<style>
+body { padding: 0 0 80px; }
+main { width: min(100%, 1180px); margin: 0 auto; padding: 0 24px; color: var(--on-wall); }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 34px 0 26px; }
+header h1 { font-size: clamp(34px, 5vw, 50px); } header a { color: inherit; }
+section { margin-top: 84px; } section > h2 { font-size: 34px; } section > p { max-width: 62ch; color: var(--on-wall-soft); margin-top: 8px; font-size: 17px; }
+.stage { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 44px; align-items: start; }
+.hang { position: sticky; top: 24px; } .hang .under { align-items: flex-start; } .hang h3 { font-size: 25px; } .hang .under p { font-size: 15px; color: var(--on-wall-soft); }
+.shelf { overflow: visible; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 20px 16px; }
+.shelf .pick { width: auto; color: inherit; font-size: 17px; } .shelf .pick canvas { width: 100%; } .pick { color: inherit; text-align: left; font: 400 17px/1.2 var(--serif); display: block; } .shelf .pick canvas, .pic { border-radius: 0; height: auto;  display: block; width: 100%; height: auto; aspect-ratio: 4/3; background: var(--glass); box-shadow: 0 0 0 5px #fbfbf8, 0 0 0 6px #0002, 0 10px 14px -8px #10180f70; margin-bottom: 14px; transition: transform .15s; }
+@media (hover: hover) { .pick:hover canvas { transform: translateY(-3px); } } .pick[aria-pressed=true] canvas { box-shadow: 0 0 0 5px #fbfbf8, 0 0 0 8px var(--berry); }
+.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 34px 26px; margin-top: 30px; } .trio figcaption { font-size: 15px; color: var(--on-wall-soft); }
+.ba { position: relative; touch-action: pan-y; cursor: ew-resize; --at: 50%; } .ba canvas { display: block; width: 100%; height: auto; aspect-ratio: 4/3; background: var(--glass); } .ba .was { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+.ba::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--at) - 1.5px); width: 3px; background: var(--berry); } .ba input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; } .ba:focus-within { outline: 3px solid var(--berry); outline-offset: 4px; }
+.big { max-width: 800px; margin: 30px 0 0; } .ends { display: flex; justify-content: space-between; font-size: 14px; color: var(--on-wall-soft); padding: 9px 2px 0; }
+.phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 34px 24px; margin-top: 30px; } .phones img { width: 100%; height: auto; border-radius: 26px; border: 7px solid #161a18; background: #161a18; display: block; margin-bottom: 12px; } .phones figcaption { font-size: 15px; color: var(--on-wall-soft); }
+@media (max-width: 860px) { .stage { grid-template-columns: 1fr; gap: 20px; } .hang { top: 0; z-index: 2; background: var(--wall); margin: 0 -24px; padding: 12px 24px 6px; } .hang .frame { max-width: 340px; margin: auto; } }
+</style>
+</head>
+<body><main>
+<header><h1>Everything it can show</h1><a class="link" href="./">Try it with both phones</a></header>
+
+<div class="stage">
+  <div class="hang"><div class="frame"><div class="mat"><canvas id="glass"></canvas></div></div>
+    <div class="under"><div><h3 id="name" aria-live="polite"></h3><p id="facts"></p></div><button class="round" id="again" aria-label="Play again"></button></div></div>
+  <div><div class="shelf" id="shelf"></div></div>
+</div>
+
+<section><h2>When nobody has sent anything</h2><p>The frame has a day of its own. These are pictures from the frame’s real program, running on a computer.</p><div class="trio" id="day"></div></section>
+<section><h2>Photographs</h2><p>Drag across the picture. On the left is the usual way to put a photograph on e-ink. On the right is the same photograph, developed for this glass: faces found first and given the light, the rest kept calmer.</p>
+  <div class="big"><div class="frame"><div class="mat"><div class="ba" id="ba"></div></div></div><div class="ends"><span>Before</span><span id="said"></span><span>Now</span></div></div>
+  <div class="shelf" id="photos" style="margin-top:30px"></div>
+  <p class="fine" style="margin-top:22px;color:var(--on-wall-soft)">Photographs: NASA, public domain. NASA does not endorse this.</p></section>
+<section><h2>The same words, before and now</h2><p>Every note used to arrive on the same card, and stopped at 300 characters. Now the words choose their own page, and a longer letter turns them.</p><div class="trio" id="notes"></div></section>
+<section><h2>The two phones</h2><p>One sends, one keeps. The third is the page anyone at home can open.</p><div class="phones" id="phones"></div></section>
+</main>
+<script src="../note-preview.js"></script>
+<script type="module">
+import { Glass, wall, thumb, h, icon, seconds, still } from '../studio/ui.js'; import { compose, KINDS, SHELF } from '../studio/compose.js'; import { decode } from '../studio/reel.js'; import { Ink } from '../studio/ink.js';
+import * as P from '../studio/photo.js';
+wall(); const $ = s => document.querySelector(s), glass = new Glass($('#glass')), breathe = () => new Promise(r => setTimeout(r));
+const W = { tag: 'Coffee’s on me Saturday. Wear the green sweater.', postcard: 'Saw a dog in a raincoat and wanted to tell you first.', press: 'Of all the rooms in the world, I like the ones you’re in.'};
+const SEASON = { celebrate: 'winter', stars: 'winter', umbrella: 'autumn', goodnight: 'winter' };
+let now; async function show(it) { now = it; for (const b of document.querySelectorAll('#shelf .pick')) b.setAttribute('aria-pressed', b === it.b); $('#name').textContent = it.title; const f = it.film, s = seconds(f), n = f.frames.filter(x => x.kind).length; $('#facts').textContent = it.blurb + ' ' + (f.pages ? `${f.frames.length} pages, turned at reading pace.` : n ? `${n} small steps in ${s} seconds, then it stays.` : 'Appears once and stays.'); await glass.play(f); }
+$('#again').append(icon('play')); $('#again').onclick = () => now && show(now);
+async function films() { for (const k of SHELF) { const tree = k === 'tree' && Array.from({ length: 34 }, (_, i) => ({ id: 'leaf' + i, heart: i % 5 === 0 })); const { bytes } = await compose({ kind: k, text: W[k] ?? KINDS[k].sample ?? '', ref: 'Matthew 10:29', name: 'Grace', face: 'typed', season: SEASON[k] ?? 'summer', items: tree || [], date: '2026-06-12T18:00' }), film = await decode(bytes);
+    const it = { ...KINDS[k], film }; it.b = h('button.pick', { onclick: () => show(it), 'aria-pressed': 'false' }, thumb(film, 400), KINDS[k].title); $('#shelf').append(it.b); if (k === 'hello') show(it); await breathe(); } }
+
+for (const [n, t] of [['verse-day', 'A verse and a drawing that leaves room for it, changing every twenty minutes.'], ['verse-garden', 'Four hundred and nineteen verses, kept on the frame itself.'], ['song', 'What is playing, with the words in time.'], ['night', 'At bedtime the page goes dark, with the moon as it really is that night, and lies still.'], ['good-morning', 'And in the morning they are awake first.'], ['verse-hill', 'Thirty engravings. A verse only meets one with room for it.']]) $('#day').append(h('figure', {}, h('img.pic', { src: `pictures/${n}.png`, alt: '', width: 400, height: 300, loading: 'lazy' }), h('figcaption', {}, t)));
+
+const pix = async n => { const i = new Image(); i.src = `pictures/${n}.jpg`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+const canvas = tones => { const g = new Glass(document.createElement('canvas')); g.t = tones; g.paint(); return g.c; }, ink = i => { const p = i.px ?? i; return Float32Array.from(p); };
+const PHOTOS = [['suit', 'A portrait', {}], ['group', 'Four people', {}], ['pair', 'Close, against a bright sky', {}], ['dark', 'A dark room', {}], ['clutter', 'A busy background', { look: 'quiet' }], ['crowd', 'Many small faces', {}], ['landscape', 'No faces at all', {}]];
+function compare(x) { for (const b of document.querySelectorAll('#photos .pick')) b.setAttribute('aria-pressed', b === x.b); const box = $('#ba'), was = canvas(ink(x.was)); was.className = 'was'; const r = h('input', { type: 'range', min: 0, max: 100, value: 50, 'aria-label': 'Before and now', oninput: () => box.style.setProperty('--at', r.value + '%') }); box.style.setProperty('--at', '50%'); box.replaceChildren(canvas(Glass.tones(x.film)), was, r); $('#said').textContent = x.t; }
+async function photos() { P.loadFaceFinder(new Uint8Array(await (await fetch('../studio/vendor/facefinder.bin')).arrayBuffer())); let first = true;
+  for (const [n, t, o] of PHOTOS) { const img = await pix(n), film = P.photo(img, o), x = { t, film, was: P.plain(img, film.crop) }; x.b = h('button.pick', { onclick: () => compare(x), 'aria-pressed': 'false' }, thumb(film, 400), t); $('#photos').append(x.b); if (first) { compare(x); first = false; } await breathe(); } }
+
+async function notes() {
+  const text = 'Saw a dog in a raincoat and wanted to tell you first.', b = GraceNote.preview(text, 'me'), before = Float32Array.from({ length: 120000 }, (_, i) => 1 - (b[i >> 3] >> (7 - (i & 7)) & 1)), fig = (c, t) => { c.className = 'pic'; return h('figure', {}, c, h('figcaption', {}, t)); }, out = [fig(canvas(before), 'Before')];
+  for (const [k, t, x, n] of [['postcard', 'As a postcard', text], ['letter', 'As a letter, writing itself', text], ['tag', 'Hung on the branch', text], ['long', 'A long letter, first page', KINDS.long.sample, 0], ['long', 'and its second', KINDS.long.sample, 1]]) { const f = await decode((await compose({ kind: k, text: x, name: 'Grace', face: 'hand', season: 'summer', date: '2026-06-12T18:00' })).bytes); out.push(fig(canvas(Glass.tones({ frames: f.frames }, n ?? f.frames.length - 1)), t)); }
+  $('#notes').append(...out); }
+
+for (const [n, t] of [['send', 'Write, and see it move before it goes'], ['photo', 'A photograph, exactly as the glass will show it'], ['sent', 'What was sent, what was shown, what was kept'], ['keep', 'Their side: the last one, and a heart'], ['tree', 'Our tree, with a leaf for each'], ['kept', 'All of them, to play again'], ['home', 'At home: what is on the glass'], ['verses', 'At home: every verse']]) $('#phones').append(h('figure', {}, h('img', { src: `pictures/app-${n}.webp`, alt: t, loading: 'lazy', width: 368, height: 740 }), h('figcaption', {}, t)));
+films().then(photos).then(notes).then(() => document.body.dataset.ready = 1);
+</script></body></html>

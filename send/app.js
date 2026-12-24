@@ -153,7 +153,7 @@ function status(i) {
 }
 // ------------------------------------------------------------------- sent
 let side = 'sent'; const pics = new Map();
-const pic = i => { if (pics.has(i.id)) return pics.get(i.id).cloneNode() && copy(pics.get(i.id)); const w = h('span.thumb', { style: 'background:var(--glass)' }); if (i.reel) decode(i.reel).then(f => { const t = thumb(f, 184); pics.set(i.id, t); w.replaceWith(copy(t)); }).catch(() => {}); return w; };
+const pic = i => { if (pics.has(i.id)) return pics.get(i.id).cloneNode() && copy(pics.get(i.id)); const w = h('span.thumb', { style: 'background:var(--glass);display:grid;place-items:center;color:var(--soft)' }, !i.reel && icon(i.kind === 'photo' ? 'photo' : i.kind === 'drawn' ? 'draw' : i.heart ? 'heart' : 'frame', 26)); if (i.reel) decode(i.reel).then(f => { const t = thumb(f, 184); pics.set(i.id, t); w.replaceWith(copy(t)); }).catch(() => {}); return w; };
 const copy = c => { const n = h('canvas.thumb', { 'aria-hidden': 'true' }); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c, 0, 0); return n; };
 function drawSent() {
   const ideas = items.filter(i => i.idea).sort((a, b) => b.made - a.made), sent = items.filter(i => !i.idea).sort((a, b) => b.made - a.made), rows = side === 'ideas' ? ideas : sent;

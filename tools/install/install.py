@@ -407,10 +407,19 @@ def tour(args):
         checks["motion"] = yes("3. Two birds just moved, a step at a time. Was it calm, without heavy flashing, and is the last picture clean?")
         call(at, "/api/stage", {"motion": checks["motion"]})
         note("Moving stories are " + ("on." if checks["motion"] else "off. Every story arrives as its finished picture instead."))
-    print("\n4. Your phone. Hold the frame's button for four seconds, twice, until the code says it is for the person who sends.\n"
-          "   Scan it with your camera, open the page, and add it to your home screen. Send something small.")
+    def code(who):
+        for _ in range(45):
+            if call(at, "/api/pair", {"who": who})[0] == 200:
+                return
+            time.sleep(1)
+        note(f"The frame did not answer. Open http://{at}, choose Moments, and ask for the code there.")
+    code("him")
+    print("\n4. Your phone. The code on the glass is yours, for three minutes. Scan it with your camera, open the page,\n"
+          "   and add it to your home screen. Send something small.")
     checks["story"] = yes("   Did it appear on the glass, and does your phone say it was shown?")
-    print("\n5. Their phone. Hold the button for four seconds once. Scan, open, add to the home screen, open it from there.")
+    ask("   Press Enter when their phone is ready.")
+    code("her")
+    print("\n5. Their phone. The code on the glass is theirs now. Scan, open, add to the home screen, open it from there.")
     checks["her_phone"] = yes("   Is the picture you sent in their app?")
     checks["push"] = yes("   With notifications turned on in their app, does the next thing you send make their phone buzz?")
     print("\n6. Play a song on Spotify.")

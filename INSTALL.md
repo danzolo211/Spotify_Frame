@@ -3,6 +3,10 @@
 You need the frame, a Windows laptop, and a USB-C cable that carries data. Many charging cables don't.
 Your Wi-Fi details, Spotify sign-in, settings, verses and favourites stay on the frame.
 
+**The stand.** In the V3 stand the power socket on the back carries power only. To install over USB, take the display out of
+the bezel and plug the cable into the ESP32 board itself. So install before closing the stand if you can. After this once,
+updates arrive over Wi-Fi and it never needs opening again.
+
 ## At home, with internet
 
 **1. Get the project onto the laptop.** In PowerShell:
@@ -37,7 +41,7 @@ and a frame that can't find a known network shows its own setup screen, so this 
 
 ## At the frame
 
-Close the Arduino IDE. Connect the frame to the laptop with the cable, and put the laptop on the same Wi-Fi the frame uses.
+Close the Arduino IDE. Connect the laptop to the ESP32 board's own USB socket, and put the laptop on the same Wi-Fi the frame uses.
 
 ```powershell
 cd (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GraceFrame')
@@ -74,16 +78,21 @@ trace of an old picture stays on the glass, switch **Moving stories** off.
 ## The two phones
 
 The frame draws a private code on its own glass. That code is the only key, so don't photograph it for anyone.
-
-- **Their phone:** hold the frame's button for four seconds.
-- **Your phone:** hold it for four seconds once more, while the first code is showing.
+The first checks show each code when it is needed. Any other time, on the same Wi-Fi, open http://graceframe.local,
+choose **Moments**, and tap **For the person who lives here** or **For the person who sends**. It stays for three minutes.
 
 Scan with the camera and open the page. Then:
 
 - **iPhone:** in Safari, Share → **Add to Home Screen**. Open it from the new icon. Notifications only work from there.
 - **Android:** in Chrome, menu → **Add to Home screen** or **Install app**.
 
-If the app opened from the icon says it doesn't know a frame, tap **Scan the code** inside it and scan the glass again.
+If the app opened from the icon asks to be paired again, show the code again and tap **Scan the code** inside it.
+
+If the board's small BOOT button is within reach in your stand, it does things too: a tap shows the last picture again, a
+second leaves a heart, four seconds shows the code.
+
+**One more switch.** On http://graceframe.local, under **Settings**, turn on automatic updates. Then you can improve the frame
+from anywhere, and only with a file signed on your laptop.
 
 There is also a page for anyone on the same Wi-Fi, with verses, scenes, music and Wi-Fi settings: http://graceframe.local
 
