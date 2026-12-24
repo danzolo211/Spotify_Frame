@@ -28,7 +28,7 @@ git push origin claude/relaxed-galileo-0cwp3m:main
 
 After a minute or two, https://danzolo211.github.io/Spotify_Frame/demo/ should open.
 
-**3. Get everything ready.** This needs Python 3.10 or newer from [python.org](https://www.python.org/downloads/).
+**3. Get everything ready.** This needs Python 3.10 to 3.14 from [python.org](https://www.python.org/downloads/), the ordinary 64-bit version.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Install.ps1 -Prepare

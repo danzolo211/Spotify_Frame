@@ -36,7 +36,8 @@ Look first: `python -m http.server 8000`, then http://localhost:8000/demo/
 The frame looks for updates every few hours if automatic updates are on, or when someone taps **Check for updates** on its
 own page. It accepts only a file signed by the key on your laptop, with a higher number than its own. It writes the update
 beside the running program and tries it. Unless Wi-Fi, the clock, the mailbox, the glass and Spotify all work within two
-minutes, it goes back by itself and won't try that number again.
+minutes, it goes back by itself and won't try that number again. If the Spotify sign-in has expired, renew it first or switch Spotify
+off on the frame's page, otherwise every update will be turned back.
 
 **Copy the signing key somewhere safe.** It is `%LOCALAPPDATA%\GraceFrame\Maintenance\signing-key.pem`, and its password
 opens only in your Windows account. If either is lost, the frame can't be updated over Wi-Fi until it is installed over
