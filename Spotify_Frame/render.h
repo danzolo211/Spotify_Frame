@@ -29,5 +29,7 @@ void renderLyricBand();
 void renderNote(const String& text, const String& from);
 void renderSpecial(const char* title, const char* msg, const String& forName);
 void renderMessage(const String& l1, const String& l2 = "");
+// The pairing code: only ever on the glass.
+void renderPairing(const String& url, bool his, const String& name);
 void renderSetup(const String& apName, const String& url);
 void renderConnected(const String& ssid, const String& ip, const String& host);

@@ -9,6 +9,8 @@
 #include "ota.h"
 #include "epaper.h"
 #include "netmgr.h"
+#include "relay.h"
+#include "stage.h"
 #include "config.h"
 #include "util.h"
 
@@ -49,6 +51,8 @@ static const char* modeName(Mode m) {
     case MODE_VERSE:   return "verse";
     case MODE_NOTE:    return "note";
     case MODE_SPECIAL: return "special";
+    case MODE_SCENE:   return "scene";
+    case MODE_PAIR:    return "pairing";
     default:           return "boot";
   }
 }
@@ -90,6 +94,7 @@ static void hStatus() {
     jv["ref"] = v.ref;
     jv["text"] = v.text;
     jv["cat"] = v.cat;
+    jv["version"] = versesTranslation(v.id);
     jv["fav"] = versesIsFav(v.id);
   }
   if (app.bgId >= 0) {
@@ -178,6 +183,10 @@ static void hStatus() {
 }
 
 static void hScreen() {
+  if (app.mode == MODE_PAIR) {           // the pairing code never leaves the glass
+    server.send(403, "text/plain", "The pairing code is showing.");
+    return;
+  }
   server.sendHeader("Cache-Control", "no-store");
   server.send_P(200, "application/octet-stream",
                 (const char*)canvas.getBuffer(), SCREEN_W * SCREEN_H / 8);
@@ -214,35 +223,31 @@ static void hVerses() {
   JsonArray items = doc["items"].to<JsonArray>();
   int matched = 0;
 
-  File f = LittleFS.open("/verses.jsonl", "r");
-  if (!f) { server.send(500, "application/json", "{\"err\":\"no data\"}"); return; }
-  int id = -1;
-  while (f.available()) {
-    id++;
-    String line = f.readStringUntil('\n');
+  Verse v;
+  for (int id = 0; id < versesCount(); id++) {
     if (favOnly && !versesIsFav(id)) continue;
+    if (!versesGet(id, v) || (cat.length() && v.cat != cat)) continue;
     if (q.length()) {
-      String low = line;
+      String low = v.ref + " " + v.text;
       low.toLowerCase();
       if (low.indexOf(q) < 0) continue;
     }
-    if (cat.length() && line.indexOf("\"c\":\"" + cat + "\"") < 0) continue;
     if (matched >= offset && matched < offset + limit) {
-      JsonDocument vd;
-      if (!deserializeJson(vd, line)) {
-        JsonObject o = items.add<JsonObject>();
-        o["i"] = id;
-        o["r"] = vd["r"];
-        String t = vd["t"].as<String>();
-        if (t.length() > 110) t = t.substring(0, 107) + "...";
-        o["s"] = t;
-        o["c"] = vd["c"];
-        o["f"] = versesIsFav(id);
+      JsonObject o = items.add<JsonObject>();
+      o["i"] = id;
+      o["r"] = v.ref;
+      String t = v.text;
+      if (t.length() > 110) {
+        int cut = 107;
+        while (cut > 90 && ((uint8_t)t[cut] & 0xC0) == 0x80) cut--;
+        t = t.substring(0, cut) + "...";
       }
+      o["s"] = t;
+      o["c"] = v.cat;
+      o["f"] = versesIsFav(id);
     }
     matched++;
   }
-  f.close();
   doc["total"] = matched;
   doc["offset"] = offset;
   sendJson(doc);
@@ -259,6 +264,7 @@ static void hVerseGet() {
   doc["ref"] = v.ref;
   doc["text"] = v.text;
   doc["cat"] = v.cat;
+  doc["version"] = versesTranslation(v.id);
   doc["fav"] = versesIsFav(v.id);
   sendJson(doc);
 }
@@ -569,39 +575,99 @@ static void hIndex() {
   f.close();
 }
 
+// Another web page open on a phone in the house can aim requests at this
+// address. A browser always says where they come from, so only our own page gets
+// to change anything. Host is checked too, against DNS tricks.
+static bool ourOwnPage() {
+  const String host = server.header("Host"), origin = server.header("Origin");
+  bool ip = host.length();
+  for (char c : host) if (!isdigit((unsigned char)c) && c != '.' && c != ':') ip = false;
+  if (!ip && host != MDNS_NAME ".local") return false;
+  return !origin.length() || origin == "http://" + host;
+}
+
+static void onPost(const char* path, std::function<void()> handler) {
+  server.on(path, HTTP_POST, [handler] {
+    if (ourOwnPage()) handler();
+    else server.send(403, "application/json", "{\"err\":\"Not from this page.\"}");
+  });
+}
+
+// ------------------------------------------------------- the stage
+static void hStage() { JsonDocument d; stageReport(d); sendJson(d); }
+
+static void hStageSet() {
+  JsonDocument d;
+  if (!readBody(d)) { server.send(400, "text/plain", "bad body"); return; }
+  if (d["motion"].is<bool>()) stageFlags.motion = d["motion"];
+  if (d["grey"].is<bool>()) stageFlags.grey = d["grey"];
+  if (d["night"].is<bool>()) stageFlags.night = d["night"];
+  if (d["memories"].is<bool>()) stageFlags.memories = d["memories"];
+  if (d["visits"].is<bool>()) stageFlags.visits = d["visits"];
+  if (d["touch_pin"].is<int>()) stageFlags.touchPin = constrain(d["touch_pin"].as<int>(), 0, 9);
+  if (!stageSaveFlags()) { server.send(500, "application/json", "{\"err\":\"Could not save.\"}"); return; }
+  hStage();
+}
+
+static void hStageTest() {
+  JsonDocument d;
+  readBody(d);
+  if (stageTry(d["what"] | "")) sendOk();
+  else server.send(409, "application/json", "{\"err\":\"Not right now.\"}");
+}
+
+static void hReplay() {
+  JsonDocument d;
+  readBody(d);
+  const char* id = d["id"] | "";
+  if (stageReplay(*id ? id : nullptr)) sendOk();
+  else server.send(409, "application/json", "{\"err\":\"There is nothing to show again yet.\"}");
+}
+
+// The code itself is only ever on the glass, never in a reply.
+static void hPair() { JsonDocument d; readBody(d); stagePair(!strcmp(d["who"] | "", "him")); sendOk(); }
+
+static void hPairReset() { sendOk(); delay(300); relayNewKey(); ESP.restart(); }
+
 void webBegin() {
+  server.on("/api/stage", HTTP_GET, hStage);
+  onPost("/api/stage", hStageSet);
+  onPost("/api/stage/test", hStageTest);
+  onPost("/api/replay", hReplay);
+  onPost("/api/pair", hPair);
+  onPost("/api/pair/reset", hPairReset);
   server.on("/api/status", HTTP_GET, hStatus);
   server.on("/api/install-check", HTTP_GET, hInstallCheck);
   server.on("/api/screen", HTTP_GET, hScreen);
-  server.on("/api/verse/next", HTTP_POST, hVerseNext);
-  server.on("/api/verse/show", HTTP_POST, hVerseShow);
+  onPost("/api/verse/next", hVerseNext);
+  onPost("/api/verse/show", hVerseShow);
   server.on("/api/verses", HTTP_GET, hVerses);
   server.on("/api/verse", HTTP_GET, hVerseGet);
-  server.on("/api/fav", HTTP_POST, hFav);
+  onPost("/api/fav", hFav);
   server.on("/api/history", HTTP_GET, hHistory);
   server.on("/api/bgs", HTTP_GET, hBgs);
   server.on("/api/bg", HTTP_GET, hBgBin);
-  server.on("/api/bg/show", HTTP_POST, hBgShow);
-  server.on("/api/note", HTTP_POST, [] { noteResponse(false); });
-  server.on("/api/note/preview", HTTP_POST, [] { noteResponse(true); });
-  server.on("/api/note/clear", HTTP_POST, hNoteClear);
+  onPost("/api/bg/show", hBgShow);
+  onPost("/api/note", [] { noteResponse(false); });
+  onPost("/api/note/preview", [] { noteResponse(true); });
+  onPost("/api/note/clear", hNoteClear);
   server.on("/api/settings", HTTP_GET, hSettingsGet);
-  server.on("/api/settings", HTTP_POST, hSettingsPost);
-  server.on("/api/spotify", HTTP_POST, hSpotifyCreds);
-  server.on("/api/spotify/test", HTTP_POST, hSpotifyTestLive);   // RAM-only, non-destructive
-  server.on("/api/spotify/revert", HTTP_POST, hSpotifyRevert);
-  server.on("/api/spotify/firmware", HTTP_POST, hSpotifyFirmware);
-  server.on("/api/refresh", HTTP_POST, hRefresh);
-  server.on("/api/wifi/forget", HTTP_POST, hWifiForget);
+  onPost("/api/settings", hSettingsPost);
+  onPost("/api/spotify", hSpotifyCreds);
+  onPost("/api/spotify/test", hSpotifyTestLive);   // RAM-only, non-destructive
+  onPost("/api/spotify/revert", hSpotifyRevert);
+  onPost("/api/spotify/firmware", hSpotifyFirmware);
+  onPost("/api/refresh", hRefresh);
+  onPost("/api/wifi/forget", hWifiForget);
   server.on("/", HTTP_GET, hIndex);
   server.on("/index.html", HTTP_GET, hIndex);
-  const char* headers[] = {"Content-Type"};
-  server.collectHeaders(headers, 1);
+  const char* headers[] = {"Content-Type", "Origin", "Host"};
+  server.collectHeaders(headers, 3);
   server.on("/api/update", HTTP_GET, updateStatus);
-  server.on("/api/update/check", HTTP_POST, [] { updateCommand(otaStart); });
-  server.on("/api/update/install", HTTP_POST, [] { updateCommand(otaActivate); });
-  server.on("/api/update/cancel", HTTP_POST, [] { updateCommand(otaCancel); });
-  server.on("/api/update/auto", HTTP_POST, [] { updateCommand(setUpdateAuto); });
+  onPost("/api/update/check", [] { updateCommand(otaStart); });
+  onPost("/api/update/install", [] { updateCommand(otaActivate); });
+  onPost("/api/update/cancel", [] { updateCommand(otaCancel); });
+  onPost("/api/update/auto", [] { updateCommand(setUpdateAuto); });
   server.on("/manifest.json", HTTP_GET, [] { serveAppAsset("/www/manifest.json", "application/json"); });
   server.on("/sw.js", HTTP_GET, [] { serveAppAsset("/www/sw.js", "application/javascript"); });
   server.on("/icon.png", HTTP_GET, [] { serveAppAsset("/www/icon.png", "image/png"); });

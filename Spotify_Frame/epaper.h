@@ -39,5 +39,13 @@ void epdPushRegionMaskedClean(int x, int y, int w, int h,
 // Live-lyric strip update. This cleans only the lyric band so old lyric glyphs
 // cannot remain; delayed panel power-off keeps the bottom strip from pulsing.
 void epdPushLyric(int x, int y, int w, int h);
+// ---- moments
+// The next picture of a story: one differential update of exactly the changed
+// window, of any height. No blanking, no rate limit; stage.cpp keeps the budget.
+void epdStoryStep(int x, int y, int w, int h);
+// Four tones, by the panel maker's own waveform. `packed` is 30000 bytes, two
+// bits a pixel, 0 white .. 3 black. Always followed by a full refresh.
+void epdGrey(const uint8_t* packed);
+uint32_t epdStepsSinceFull();
 void epdPowerTick();
 uint32_t epdRefreshCount();

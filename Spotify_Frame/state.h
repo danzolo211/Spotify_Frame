@@ -1,7 +1,9 @@
 #pragma once
 #include <Arduino.h>
 
-enum Mode : uint8_t { MODE_BOOT, MODE_SPOTIFY, MODE_VERSE, MODE_NOTE, MODE_SPECIAL };
+enum Mode : uint8_t { MODE_BOOT, MODE_SPOTIFY, MODE_VERSE, MODE_NOTE, MODE_SPECIAL,
+                      MODE_SCENE,   // a drawing of the frame's own: goodnight, good morning, a visit
+                      MODE_PAIR };  // the pairing code is on the glass
 
 struct Settings {
   uint16_t verseMin;
@@ -20,6 +22,8 @@ struct NoteState {
   bool active = false;
   String text, from, id;
   uint32_t until = 0;      // millis deadline; 0 = until dismissed
+  bool moment = false;     // id names a stored moment, drawn by stage.cpp
+  uint32_t since = 0;      // millis when it went up
 };
 
 // Actions requested by the web app; executed on the main loop.

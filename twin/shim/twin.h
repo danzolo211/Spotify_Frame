@@ -22,6 +22,7 @@
 #define PSTR(s) (s)
 #define IRAM_ATTR
 #define EXT_RAM_BSS_ATTR
+#define RTC_NOINIT_ATTR
 #define pgm_read_byte(p) (*(const uint8_t*)(p))
 #define pgm_read_word(p) (*(const uint16_t*)(p))
 #define pgm_read_dword(p) (*(const uint32_t*)(p))

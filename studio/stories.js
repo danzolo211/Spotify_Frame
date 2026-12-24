@@ -261,8 +261,8 @@ export const STORIES = {
   goodnight: {
     title: 'Goodnight', blurb: 'Tonight\u2019s real moon. They settle, and sleep there until morning.', hint: 'Goodnight, love', max: 80, sample: 'Goodnight, love. Sleep well.', dark: true,
     film(c) {
-      const f = new Film({ dark: true }), w = new Words(c.text, { box: [22, 22, 238, 104], max: 36, ink: 0 }), ph = moonPhase(c.date);
-      const S = (h, s, n) => i => { stars(i, n, 12, [0, 0, 400, 146]); clearBox(i, w); moon(i, 326, 72, 42, ph); night(i, c, j => { she(j, ...s); he(j, ...h); }); };
+      const f = new Film({ dark: true }), w = new Words(c.text, { box: [22, 22, 238, c.under ? 88 : 104], max: 36, ink: 0, ...c.words }), ph = moonPhase(c.date);
+      const S = (h, s, n) => (i, k) => { stars(i, n, 12, [0, 0, 400, 146]); clearBox(i, w, c.under ? 30 : 0); c.moon === false ? i.fill(ellipse(326, 72, 47), { ink: 1 }) : moon(i, 326, 72, 42, ph); if (k === w.beats) c.under?.(i, w); night(i, c, j => { she(j, ...s); he(j, ...h); }); };
       f.page(S([142, {}], [262, {}], 0), 1.2);
       f.next(S([142, { eye: 'look-up', head: -14 }], [262, {}], 10), .8);
       f.next(S([142, { eye: 'look-up', head: -14 }], [262, { eye: 'look-up', head: -10 }], 26), .9);
@@ -361,7 +361,7 @@ function night(i, c, birds) { const m = new Ink(); branch(m, { y: BR, season: c.
   const solid = m.clone(); grow(solid, 1); for (let n = 0; n < i.px.length; n++) if (solid.px[n]) i.px[n] = m.px[n] ? 1 : 0;
   edge(i, m); paste(i, b, 1); }
 function edge(i, m) { const { w, h, px } = m; for (let y = 1; y < h - 1; y++) for (let x = 0; x < w; x++) { const n = y * w + x; if (!px[n] && px[n + w] ) i.px[n] = 0; } }
-function clearBox(i, w) { if (w.empty || !w.glyphs.length) return; const y0 = Math.max(0, w.glyphs[0].y - w.size | 0), y1 = Math.min(H, w.bottom + 10 | 0); for (let y = y0; y < y1; y++) for (let x = Math.max(0, w.left - 8 | 0); x < Math.min(W, w.right + 8); x++) i.px[y * W + x] = 1; }
+function clearBox(i, w, below = 0) { if (w.empty || !w.glyphs.length) return; const y0 = Math.max(0, w.glyphs[0].y - w.size | 0), y1 = Math.min(H, w.bottom + 10 + below | 0); for (let y = y0; y < y1; y++) for (let x = Math.max(0, w.left - 8 | 0); x < Math.min(W, w.right + 8); x++) i.px[y * W + x] = 1; }
 
 export function make(kind, { text = '', date = new Date(), season = seasonOf(date), ...rest } = {}) {
   const s = STORIES[kind]; if (!s) throw Error('no story called ' + kind);

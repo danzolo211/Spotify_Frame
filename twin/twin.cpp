@@ -62,7 +62,7 @@ long random(long n) { return n > 0 ? esp_random() % n : 0; } long random(long a,
 static bool allocFail = false; void* ps_malloc(size_t n) { return allocFail && n > 20000 ? nullptr : malloc(n); }
 size_t heap_caps_get_largest_free_block(uint32_t) { return heapLargest; } size_t heap_caps_get_free_size(uint32_t) { return heapLargest + 30000; } size_t heap_caps_get_minimum_free_size(uint32_t) { return heapLargest; } uint32_t EspT::getFreeHeap() { return heapLargest + 30000; } uint32_t EspT::getMinFreeHeap() { return heapLargest; } float temperatureRead() { return dieTemp; }
 static int resetReason = ESP_RST_POWERON; esp_reset_reason_t esp_reset_reason() { return (esp_reset_reason_t)resetReason; }
-void EspT::restart() { event("{\"ev\":\"restart\"}"); fflush(stdout); _exit(3); }
+void EspT::restart() { event("{\"ev\":\"restart\",\"now\":" + std::to_string(now_us / 1000) + "}"); fflush(stdout); _exit(3); }
 size_t Print::printf(const char* f, ...) { char b[1024]; va_list a; va_start(a, f); int n = vsnprintf(b, sizeof b, f, a); va_end(a); return write((const uint8_t*)b, std::min<size_t>(n, sizeof b - 1)); }
 size_t SerialT::write(uint8_t c) { static std::string l; if (c == '\n') { if (say) fprintf(stderr, "%8.2f  %s\n", now_us / 1e6, l.c_str()); if (l.find("Busy Timeout") != l.npos) event("{\"ev\":\"busy_timeout\"}"); l.clear(); } else l += (char)c; return 1; }
 

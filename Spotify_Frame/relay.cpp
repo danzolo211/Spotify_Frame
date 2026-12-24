@@ -1,0 +1,302 @@
+#include "relay.h"
+#include "config.h"
+#include "crypt.h"
+#include "state.h"
+
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+#include <deque>
+#include <time.h>
+
+#ifdef GF_TWIN
+static const uint8_t caStart[1] = {}, caEnd[1] = {};
+#else
+extern const uint8_t caStart[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t caEnd[] asm("_binary_x509_crt_bundle_end");
+#endif
+
+static constexpr size_t PART = 3000;               // sealed and encoded, just under ntfy's 4096
+static constexpr size_t PAYLOAD_MAX = 65000;
+static constexpr uint32_t POLL_MS = 15000, POLL_AWAKE_MS = 3000, AWAKE_MS = 120000;
+static constexpr int ASSEMBLIES = 6;
+
+struct Out { uint8_t id[8]; std::vector<uint8_t> data; size_t part = 0; bool item = false, sending = false; };
+struct Assembly { uint8_t id[8]; uint8_t parts = 0; uint32_t have = 0, at = 0; std::vector<std::vector<uint8_t>> part; };
+
+static uint8_t key[32], downKey[32], upKey[32], signer[32];
+static String downTopic, upTopic, signerPub, cursor;
+static SemaphoreHandle_t lock;                     // guards everything below
+static std::deque<Arrival> inbox;
+static std::deque<Out> outbox;
+static String endpoint[2];
+static bool knock[2];
+static uint32_t knockedAt[2];
+static volatile bool seen = false;
+static volatile uint32_t seenAt = 0;
+static uint32_t awakeUntil = 0;
+
+struct Hold { Hold() { xSemaphoreTake(lock, portMAX_DELAY); } ~Hold() { xSemaphoreGive(lock); } };
+
+static String topicOf(const char* info) {
+  uint8_t t[16];
+  derive(key, info, t, sizeof t);
+  return "gf" + b64url(t, sizeof t);
+}
+
+bool relayHealthy() { return seen; }
+uint32_t relayQuietForS() { return seen ? (millis() - seenAt) / 1000 : UINT32_MAX; }
+String relayKeyText() { return b64url(key, sizeof key); }
+String pushPublicKey() { return signerPub; }
+size_t relayWaiting() { Hold h; return outbox.size(); }
+
+static bool secret(Preferences& p, const char* name, uint8_t out[32], bool (*make)(uint8_t*)) {
+  if (p.getBytesLength(name) == 32 && p.getBytes(name, out, 32) == 32) return true;
+  return make(out) && p.putBytes(name, out, 32) == 32;
+}
+
+void relayNewKey() {
+  Preferences p;
+  if (!p.begin("gf_relay", false)) return;
+  for (const char* k : {"key", "cursor", "push0", "push1"}) p.remove(k);
+  p.end();
+}
+
+bool relayTake(Arrival& a) {
+  Hold h;
+  if (inbox.empty()) return false;
+  a = std::move(inbox.front());
+  inbox.pop_front();
+  return true;
+}
+
+void relayCommit(const String& to) {
+  Preferences p;
+  if (p.begin("gf_relay", false)) { p.putString("cursor", to); p.end(); }
+}
+
+void relayTell(const String& json) {
+  Out o;
+  esp_fill_random(o.id, 8);
+  o.data.assign(json.begin(), json.end());
+  Hold h;
+  // The state message repeats all of this, so an old one is safe to let go.
+  if (outbox.size() >= 24) for (auto i = outbox.begin(); i != outbox.end(); ++i) if (!i->item && !i->part && !i->sending) { outbox.erase(i); break; }
+  if (outbox.size() < 32) outbox.push_back(std::move(o));
+}
+
+void relayTellItem(const char* id, std::vector<uint8_t>&& item) {
+  Out o;
+  std::vector<uint8_t> raw;
+  if (!unb64url(id, strlen(id), raw) || raw.size() != 8) return;
+  memcpy(o.id, raw.data(), 8);
+  o.item = true;
+  o.data = std::move(item);
+  o.data.insert(o.data.begin(), 'G');
+  Hold h;
+  for (const Out& w : outbox) if (w.item && !memcmp(w.id, o.id, 8)) return;
+  if (outbox.size() < 32) outbox.push_back(std::move(o));
+}
+
+// ------------------------------------------------------------------ Web Push
+static bool endpointOk(const String& e) {
+  if (!e.startsWith("https://") || e.length() > 600) return false;
+  const int slash = e.indexOf('/', 8);
+  if (slash < 0) return false;
+  const String host = e.substring(8, slash);
+  for (const char* c = e.c_str(); *c; c++) if (*c <= ' ' || *c > '~' || *c == '"' || *c == '\\') return false;
+  if (host == "fcm.googleapis.com" || host == "web.push.apple.com" || host == "updates.push.services.mozilla.com") return true;
+  return (host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com") || host.endsWith(".push.services.mozilla.com")) &&
+         host.indexOf('@') < 0 && host.indexOf(':') < 0;
+}
+
+bool pushOn(PushTo who) { Hold h; return endpoint[who].length() > 0; }
+
+bool pushSubscribe(PushTo who, const String& e) {
+  if (e.length() && !endpointOk(e)) return false;
+  { Hold h; endpoint[who] = e; knock[who] = false; }
+  Preferences p;
+  if (!p.begin("gf_relay", false)) return false;
+  const char* k = who == PUSH_HER ? "push0" : "push1";
+  if (e.length()) p.putString(k, e); else if (p.isKey(k)) p.remove(k);
+  p.end();
+  return true;
+}
+
+void pushKnock(PushTo who) {
+  const uint32_t gap = who == PUSH_HER ? 15UL * 60000 : 2UL * 60000;
+  Hold h;
+  if (!endpoint[who].length() || (knockedAt[who] && millis() - knockedAt[who] < gap)) return;
+  knockedAt[who] = millis();
+  knock[who] = true;
+}
+
+static void sendKnock(int who, const String& to) {
+  WiFiClientSecure client;
+  client.setCACertBundle(caStart, caEnd - caStart);
+  HTTPClient http;
+  http.setConnectTimeout(6000);
+  http.setTimeout(8000);
+  if (!http.begin(client, to)) return;
+  const String jwt = vapidToken(signer, to.substring(0, to.indexOf('/', 8)), time(nullptr) + 12 * 3600, APP_URL);
+  http.addHeader("TTL", "43200");
+  http.addHeader("Urgency", "normal");
+  http.addHeader("Authorization", "vapid t=" + jwt + ", k=" + signerPub);
+  const int code = http.POST("");
+  http.end();
+  Serial.printf("push: %d\n", code);
+  if (code == 404 || code == 410) { Hold h; if (endpoint[who] == to) endpoint[who] = ""; }
+}
+
+// ------------------------------------------------------------------- the task
+static void deliver(const uint8_t* p, size_t n, std::vector<Assembly>& parts) {
+  std::vector<uint8_t> box, plain;
+  if (n > 4100 || !unb64url((const char*)p, n, box) || !unseal(downKey, box.data(), box.size(), plain)) return;
+  if (plain.size() < 11) return;
+  const uint8_t part = plain[8], total = plain[9];
+  if (!total || total > PAYLOAD_MAX / PART + 1 || part >= total) return;
+  if (total == 1) {
+    Hold h;
+    if (inbox.size() < 64) inbox.push_back({std::vector<uint8_t>(plain.begin() + 10, plain.end()), ""});
+    return;
+  }
+  Assembly* a = nullptr;
+  for (Assembly& x : parts) if (!memcmp(x.id, plain.data(), 8) && x.parts == total) a = &x;
+  if (!a) {
+    if (parts.size() >= ASSEMBLIES) parts.erase(parts.begin());
+    parts.push_back({});
+    a = &parts.back();
+    memcpy(a->id, plain.data(), 8);
+    a->parts = total;
+    a->part.resize(total);
+  }
+  a->at = millis();
+  if (a->part[part].empty()) { a->part[part].assign(plain.begin() + 10, plain.end()); a->have++; }
+  if (a->have < total) return;
+  Arrival whole;
+  for (auto& x : a->part) whole.data.insert(whole.data.end(), x.begin(), x.end());
+  parts.erase(parts.begin() + (a - parts.data()));
+  Hold h;
+  if (whole.data.size() <= PAYLOAD_MAX && inbox.size() < 64) inbox.push_back(std::move(whole));
+}
+
+static bool plainId(const char* id) {
+  size_t n = 0;
+  for (; id[n]; n++) if (!isalnum((unsigned char)id[n]) || n >= 24) return false;
+  return n >= 6;
+}
+
+static void relayTask(void*) {
+  static std::vector<Assembly> parts;
+  WiFiClientSecure client;
+  client.setCACertBundle(caStart, caEnd - caStart);
+  HTTPClient http;
+  http.setReuse(true);
+  http.setConnectTimeout(6000);
+  http.setTimeout(10000);
+  uint32_t nextPoll = millis() + 4000, nextSend = 0;
+  uint8_t misses = 0;
+  String handed = cursor;
+
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(200));
+    if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1600000000) { client.stop(); continue; }
+    // A TLS session needs room. Music has first claim on it.
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 40000) { client.stop(); continue; }
+
+    if ((int32_t)(millis() - nextPoll) >= 0) {
+      bool ok = false;
+      if (http.begin(client, String(RELAY_URL) + "/" + downTopic + "/json?poll=1&since=" + (cursor.length() ? cursor : String("all")))) {
+        const int code = http.GET();
+        if (code == 200) {
+          const String body = http.getString();
+          ok = true;
+          bool any = false;
+          for (int at = 0; at < (int)body.length();) {
+            int nl = body.indexOf('\n', at);
+            if (nl < 0) nl = body.length();
+            JsonDocument d;
+            if (nl - at > 2 && !deserializeJson(d, body.c_str() + at, nl - at) && !strcmp(d["event"] | "", "message")) {
+              const char* id = d["id"] | "";
+              const char* text = d["message"] | "";
+              if (plainId(id)) {
+                cursor = id;
+                deliver((const uint8_t*)text, strlen(text), parts);
+                any = true;
+              }
+            }
+            at = nl + 1;
+          }
+          if (any) awakeUntil = millis() + AWAKE_MS;
+        }
+        http.end();
+      }
+      if (ok) { misses = 0; seen = true; seenAt = millis(); } else { client.stop(); if (misses < 6) misses++; }
+      for (size_t i = 0; i < parts.size();) if (millis() - parts[i].at > 6UL * 3600000) parts.erase(parts.begin() + i); else i++;
+      // A half-arrived moment keeps the bookmark back, so its first half is
+      // fetched again if the power goes.
+      if (parts.empty() && cursor != handed) { Hold h; inbox.push_back({{}, cursor}); handed = cursor; }
+      const bool awake = (int32_t)(awakeUntil - millis()) > 0;
+      nextPoll = millis() + (misses ? min(15000UL << misses, 600000UL) : awake ? POLL_AWAKE_MS : app.quiet ? POLL_MS * 2 : POLL_MS);
+    }
+
+    if ((int32_t)(millis() - nextSend) >= 0) {
+      std::vector<uint8_t> plain, box;
+      { Hold h;
+        if (!outbox.empty()) {
+          Out& o = outbox.front();
+          o.sending = true;
+          const size_t total = (o.data.size() + PART - 1) / PART, from = o.part * PART, n = min(PART, o.data.size() - from);
+          plain.assign(o.id, o.id + 8);
+          plain.push_back(o.part);
+          plain.push_back(total);
+          plain.insert(plain.end(), o.data.begin() + from, o.data.begin() + from + n);
+        } }
+      if (plain.size() && seal(upKey, plain.data(), plain.size(), box) && http.begin(client, String(RELAY_URL) + "/" + upTopic)) {
+        http.addHeader("Cache", "yes");
+        const int code = http.POST(b64url(box.data(), box.size()));
+        http.end();
+        if (code == 200) {
+          Hold h;
+          Out& o = outbox.front();
+          if (++o.part * PART >= o.data.size()) outbox.pop_front();
+          nextSend = millis() + 300;
+        } else {
+          client.stop();
+          nextSend = millis() + (code == 429 ? 90000 : 20000);
+        }
+      }
+    }
+
+    for (int who = 0; who < 2; who++) {
+      String to;
+      { Hold h; if (knock[who]) { knock[who] = false; to = endpoint[who]; } }
+      if (to.length()) { client.stop(); sendKnock(who, to); }
+    }
+  }
+}
+
+void relayBegin() {
+  lock = xSemaphoreCreateMutex();
+  Preferences p;
+  if (!p.begin("gf_relay", false)) return;
+  const bool ok = secret(p, "key", key, [](uint8_t* k) { esp_fill_random(k, 32); return true; }) && secret(p, "signer", signer, makeSigner);
+  cursor = p.getString("cursor", "");
+  endpoint[PUSH_HER] = p.getString("push0", "");
+  endpoint[PUSH_HIM] = p.getString("push1", "");
+  p.end();
+  uint8_t pub[65];
+  if (!ok || !signerPublic(signer, pub)) { Serial.println("relay: could not keep a key"); return; }
+  signerPub = b64url(pub, sizeof pub);
+  derive(key, "down key", downKey, 32);
+  derive(key, "up key", upKey, 32);
+  downTopic = topicOf("down topic");
+  upTopic = topicOf("up topic");
+  if (xTaskCreatePinnedToCore(relayTask, "relay", 16384, nullptr, 1, nullptr, 0) != pdPASS) Serial.println("relay: no room for the task");
+}

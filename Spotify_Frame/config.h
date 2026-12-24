@@ -113,6 +113,21 @@ static const SpecialDate SPECIAL_DATES[] = {
 #define MDNS_NAME        "graceframe"   // app lives at http://graceframe.local
 #define AP_NAME          "GraceFrame-Setup"
 
+// ---------- the two phones ----------
+// Where the apps are published, and what carries sealed messages between them
+// and the frame. Both must match studio/line.js.
+#define APP_URL          "https://danzolo211.github.io/Spotify_Frame/"
+#define RELAY_URL        "https://ntfy.sh"
+
+// ---------- moments ----------
+#define BUTTON_PIN       0       // the BOOT button: tap = show it again,
+                                 // 1 s = a heart, 4 s = pair a phone
+#define MOMENT_APART_S   90      // the least time one keeps the glass before the next
+#define MOMENT_MUSIC_MS  480000UL  // with music playing, give it back after 8 minutes
+#define MOTION_PER_HOUR  160     // partial refreshes spent on stories, at most
+#define MOTION_PER_DAY   900
+#define SETTLE_MS        12000   // after a story: one clean refresh of its last picture
+
 // ---------- e-paper wiring (ESP32-S3) ----------
 #define EPD_CS    10
 #define EPD_DC    11

@@ -5,6 +5,7 @@
 #include "state.h"
 #include "util.h"
 #include "config.h"
+#include "qr.h"
 
 #include "font_VerseLarge.h"
 #include "font_VerseMedium.h"
@@ -472,6 +473,19 @@ void renderMessage(const String& l1, const String& l2) {
   drawCentered(&SansBold, l1, SCREEN_W / 2, 168, INK);
   if (l2.length()) drawCentered(&SansMed, l2, SCREEN_W / 2, 200, INK);
   drawCentered(&ScriptSm, "GraceFrame", SCREEN_W / 2, 262, INK);
+}
+
+void renderPairing(const String& url, bool his, const String& name) {
+  canvas.fillScreen(PAPER);
+  drawQr(url.c_str(), 118, 48, 205);
+  const int x = 312;
+  drawCentered(&ScriptMd, his ? "For him" : "For " + (name.length() ? name : String("you")), x, 84, INK);
+  canvas.drawFastHLine(x - 40, 100, 80, INK);
+  drawCentered(&SansMed, "Scan this with", x, 134, INK);
+  drawCentered(&SansMed, "your camera.", x, 156, INK);
+  drawCentered(&SansSmall, "Keep it between you two:", x, 200, INK);
+  drawCentered(&SansSmall, "it opens the frame.", x, 218, INK);
+  drawCentered(&SansSmall, "It goes away by itself.", x, 250, INK);
 }
 
 void renderSetup(const String& apName, const String& url) {

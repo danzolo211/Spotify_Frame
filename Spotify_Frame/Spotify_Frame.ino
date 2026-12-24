@@ -36,7 +36,8 @@
 #include "lyrics.h"
 #include "netmgr.h"
 #include "webapi.h"
-#include "remote_notes.h"
+#include "relay.h"
+#include "stage.h"
 #include "private_config.h"
 #include "ota.h"
 #include <Preferences.h>
@@ -181,14 +182,18 @@ static void showVerseById(int id, int forceBg = -1) {
 }
 
 static void showNoteScreen() {
+  if (app.note.moment) { stageShowNote(); return; }
   renderNote(app.note.text, app.note.from);
   epdPush(PUSH_FULL);
   app.mode = MODE_NOTE;
 }
 
-static void backToIdleScreen() {
+// Whatever belongs on the glass when nothing else does.
+void showIdle() {
   if (app.note.active) showNoteScreen();
-  else showRandomVerse();
+  if (app.note.active) return;           // (a stored moment can turn out to be gone)
+  if (app.quiet && stageNight()) return;
+  showRandomVerse();
 }
 
 // ------------------------------------------------------------ spotify
@@ -334,7 +339,7 @@ void spotifyUiReset() {
   lyrShownIdx = -3;
   renderSetLyric("", false);
   lyricsClear();
-  if (app.mode == MODE_SPOTIFY) backToIdleScreen();
+  if (app.mode == MODE_SPOTIFY) showIdle();
   nextPollAt = millis() + 50;
 }
 
@@ -476,12 +481,21 @@ static void spotifyTick() {
     app.trackPlaying = false;
   }
 
+  // Out of touch with Spotify for so long that this song must be over. Without
+  // this the last song stayed on the glass until Spotify answered again.
+  if (r != SP_OK && r != SP_IDLE && (app.trackPlaying || spotifyLivePlaying) &&
+      millis() - app.lastMusicActive >= 15UL * 60000UL) {
+    app.trackPlaying = false;
+    spotifyLivePlaying = false;
+    pendingTrack = "";
+  }
+
   // music stopped long enough -> return to verses (a live note keeps the screen)
   if (app.mode == MODE_SPOTIFY && !app.trackPlaying &&
       millis() - app.lastMusicActive >= settings.idleMin * 60000UL) {
     committedTrack = "";
     pendingTrack = "";
-    backToIdleScreen();
+    showIdle();
   }
 
   uint32_t interval =
@@ -621,14 +635,17 @@ static void verseTick() {
 
 static void noteTick() {
   if (!app.note.active || app.note.until == 0) return;
-  if ((int32_t)(millis() - app.note.until) >= 0) {
+  const bool musicsTurn = app.note.moment && musicPlaybackActive() &&
+                          millis() - app.note.since >= MOMENT_MUSIC_MS;
+  if (musicsTurn || (int32_t)(millis() - app.note.until) >= 0) {
+    stagePutAway();
     app.note.active = false;
     if (app.mode == MODE_NOTE) {
       if (musicPlaybackActive()) {     // music is on: let Now Playing retake
         committedTrack = "";
         pendingTrack = "";
       } else {
-        showRandomVerse();
+        showIdle();
       }
     }
   }
@@ -670,7 +687,8 @@ static void quietTick() {
   bool q = inQuietHours();
   if (q == app.quiet) return;
   app.quiet = q;
-  if (app.mode != MODE_VERSE && app.mode != MODE_SPECIAL) return;
+  if (app.mode != MODE_VERSE && app.mode != MODE_SPECIAL && app.mode != MODE_SCENE) return;
+  if (q ? stageNight() : stageMorning()) return;
   if (q) {
     // goodnight: a verse of peace under a night sky, held all night
     if (!assetsOk) return;
@@ -695,20 +713,23 @@ static void processPending() {
   Pending& p = app.pending;
   if (p.newNote) {
     p.newNote = false;
+    stagePutAway();
     app.note = p.note;
     app.note.active = true;
+    app.note.since = millis();
     showNoteScreen();
   }
   if (p.clearNote) {
     p.clearNote = false;
     if (app.note.active) {
+      stagePutAway();
       app.note.active = false;
       if (app.mode == MODE_NOTE) {
         if (musicPlaybackActive()) {   // music is on: let Now Playing retake
           committedTrack = "";
           pendingTrack = "";
         } else {
-          showRandomVerse();
+          showIdle();
         }
       }
     }
@@ -722,6 +743,7 @@ static void processPending() {
     // verse pick is ignored (it takes effect once music is paused/stopped), so
     // the frame can never get stuck off Now Playing during a song.
     if (!musicPlaybackActive()) {
+      stagePutAway();
       app.note.active = false;   // an explicit verse pick dismisses any lingering
                                  // note, so it can't resurrect via backToIdleScreen
       if (id == -1) showRandomVerse(cat);
@@ -734,6 +756,7 @@ static void processPending() {
     if (!musicPlaybackActive() &&      // (ignored while music is playing)
         (app.mode == MODE_VERSE || app.mode == MODE_NOTE) &&
         app.verseId >= 0 && bg < bgsCount()) {
+      stagePutAway();
       app.note.active = false; // a new-scene pick also drops the note
       showVerseById(app.verseId, bg);   // re-skins the verse (back to SCRIPTURE)
     }
@@ -742,7 +765,9 @@ static void processPending() {
     p.forceRefresh = false;
     switch (app.mode) {
       case MODE_SPOTIFY: drawSpotify(); break;
-      case MODE_NOTE:    renderNote(app.note.text, app.note.from); break;
+      case MODE_NOTE:    if (!app.note.moment) renderNote(app.note.text, app.note.from); break;
+      case MODE_SCENE:                    // the picture is still in the canvas
+      case MODE_PAIR:    break;
       default: {
         Verse v;
         if (app.verseId >= 0 && versesGet(app.verseId, v))
@@ -787,9 +812,16 @@ static void wifiTick() {
   lastWifiCheck = millis();
   static bool wasConnected = true;
   bool up = (WiFi.status() == WL_CONNECTED);
+  static uint32_t lastUp = 0;
+  static bool everUp = false;
+  if (up) { everUp = true; lastUp = millis(); }
   if (!up) {
     Serial.println("wifi: reconnecting...");
-    WiFi.reconnect();
+    if (everUp) WiFi.reconnect(); else netRetry();
+    // A new router, or a new password: after a while, open the setup page for
+    // ten minutes, then go back to showing what we have and trying again.
+    if (!everUp && !app.note.active && millis() >= netRescueAfterMs()) netPortal(600000);
+    if (everUp && millis() - lastUp > 86400000UL) ESP.restart();
   } else if (!wasConnected) {
     netReannounce();   // came back after a drop -> graceframe.local works again
   }
@@ -817,7 +849,7 @@ static void updateTick() {
     static uint32_t healthySince = 0;
     const bool healthy = migrationSeedReady && assetsOk && canvas.getBuffer() &&
         epdRefreshCount() >= 3 && WiFi.status() == WL_CONNECTED && timeSynced() &&
-        remoteNotesHealthy() &&
+        relayHealthy() &&
         (!settings.spotifyOn || !spotifyConfigured() || spotifyLinkState() == SP_LINK_OK);
     if (!healthy) healthySince = 0;
     else if (!healthySince) healthySince = millis();
@@ -871,16 +903,21 @@ void setup() {
   bool b = bgsBegin();
   assetsOk = v && b;
 
-  if (!netConnect()) netPortal();   // portal blocks + restarts
-  renderConnected(WiFi.SSID(), WiFi.localIP().toString(),
-                  String("http://") + MDNS_NAME + ".local");
-  epdPush(PUSH_FULL);
-  delay(1800);
+  const NetStart net = netConnect();
+  if (net == NET_SETUP) netPortal(0);   // blocks, then restarts
+  // No Wi-Fi yet (after a power cut the router is often slower than we are):
+  // carry on with what is stored here and keep trying from wifiTick().
+  if (net == NET_UP) {
+    renderConnected(WiFi.SSID(), WiFi.localIP().toString(),
+                    String("http://") + MDNS_NAME + ".local");
+    epdPush(PUSH_FULL);
+    delay(1800);
+  }
   netTimeMdns();
   spotifyBegin();
   lyricsBegin();
   webBegin();
-  remoteNotesBegin();
+  stageBegin();
 
   if (assetsOk) {
     showRandomVerse();
@@ -908,8 +945,13 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();               // "still alive" — feed the watchdog
   webHandle();
+  if (stageTick(musicPlaybackActive())) {   // a story is on the glass
+    wifiTick();
+    epdPowerTick();
+    delay(2);
+    return;
+  }
   processPending();
-  remoteNotesTick();
   spotifyTick();
   progressTick();
   lyricsTick();

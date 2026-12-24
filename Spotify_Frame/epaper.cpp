@@ -267,6 +267,112 @@ void epdPushLyric(int x, int y, int w, int h) {
   regionCleanCore(x, y, w, h);
 }
 
+// ------------------------------------------------------------------ moments
+void epdStoryStep(int x, int y, int w, int h) {
+  if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > SCREEN_W || y + h > SCREEN_H) return;
+  const int x0 = x & ~7, w0 = ((x + w + 7) & ~7) - x0;
+  const uint8_t* buf = canvas.getBuffer();
+  display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
+  display.refresh(x0, y, w0, h);
+  display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
+  epdHoldPartialPower();
+  lastPushMs = millis();
+  partials++;
+  refreshes++;
+}
+
+uint32_t epdStepsSinceFull() { return partials; }
+
+// The controller's four-tone mode needs its own voltages and waveform, which
+// GxEPD2 has no call for, so this speaks to it directly: the sequence and table
+// are Waveshare's (EPD_4in2_V2, "4Gray"). Both RAM banks together select one of
+// four waveforms per pixel. Everything is reset afterwards.
+#if defined(PANEL_GDEY042T81)
+static const SPISettings greySpi(4000000, MSBFIRST, SPI_MODE0);
+
+static void raw(uint8_t command, std::initializer_list<uint8_t> data = {}) {
+  SPI.beginTransaction(greySpi);
+  digitalWrite(EPD_CS, LOW);
+  digitalWrite(EPD_DC, LOW);
+  SPI.transfer(command);
+  digitalWrite(EPD_DC, HIGH);
+  for (uint8_t b : data) SPI.transfer(b);
+  digitalWrite(EPD_CS, HIGH);
+  SPI.endTransaction();
+}
+
+static bool rawWait(uint32_t most) {
+  const uint32_t t = millis();
+  delay(2);
+  while (digitalRead(EPD_BUSY) == HIGH) {
+    if (millis() - t > most) return false;
+    delay(5);
+  }
+  return true;
+}
+
+static void rawPlane(uint8_t command, const uint8_t* packed, uint8_t oneFor) {
+  // oneFor: which of the four tones get a 1 in this bank
+  raw(command);
+  SPI.beginTransaction(greySpi);
+  digitalWrite(EPD_CS, LOW);
+  for (int i = 0; i < 30000; i += 2) {
+    uint8_t b = 0;
+    const uint16_t v = packed[i] << 8 | packed[i + 1];
+    for (int p = 0; p < 8; p++) b = b << 1 | (oneFor >> (v >> (14 - p * 2) & 3) & 1);
+    SPI.transfer(b);
+  }
+  digitalWrite(EPD_CS, HIGH);
+  SPI.endTransaction();
+}
+
+#include "grey_waveform.h"
+
+void epdGrey(const uint8_t* packed) {
+  const uint32_t since = millis() - lastPushMs;
+  if (lastPushMs && since < MIN_REFRESH_GAP_MS) delay(MIN_REFRESH_GAP_MS - since);
+  if (powerOffPending) epdPowerOffNow();
+  digitalWrite(EPD_RST, HIGH); delay(10);
+  digitalWrite(EPD_RST, LOW); delay(2);
+  digitalWrite(EPD_RST, HIGH); delay(10);
+  raw(0x12);
+  rawWait(1000);
+  raw(0x21, {0x00, 0x00});
+  raw(0x3C, {0x03});
+  raw(0x0C, {0x8B, 0x9C, 0xA4, 0x0F});
+  raw(0x32);
+  SPI.beginTransaction(greySpi);
+  digitalWrite(EPD_CS, LOW);
+  for (int i = 0; i < 227; i++) SPI.transfer(GREY_WAVEFORM[i]);
+  digitalWrite(EPD_CS, HIGH);
+  SPI.endTransaction();
+  raw(0x3F, {GREY_WAVEFORM[227]});
+  raw(0x03, {GREY_WAVEFORM[228]});
+  raw(0x04, {GREY_WAVEFORM[229], GREY_WAVEFORM[230], GREY_WAVEFORM[231]});
+  raw(0x2C, {GREY_WAVEFORM[232]});
+  raw(0x11, {0x03});
+  raw(0x44, {0x00, 0x31});
+  raw(0x45, {0x00, 0x00, 0x2B, 0x01});
+  raw(0x4E, {0x00});
+  raw(0x4F, {0x00, 0x00});
+  rawPlane(0x24, packed, 0b0011);        // white, light
+  raw(0x4E, {0x00});
+  raw(0x4F, {0x00, 0x00});
+  rawPlane(0x26, packed, 0b0101);        // white, dark
+  raw(0x22, {0xCF});
+  raw(0x20);
+  if (!rawWait(8000)) Serial.println("panel: the four-tone refresh did not finish");
+  // Back to the library, from a clean reset. Its idea of "previous" is now
+  // wrong, so whatever comes next must be a full refresh.
+  display.init(0, true, 2, false);
+  partials = PARTIALS_BEFORE_FULL;
+  lastPushMs = millis();
+  refreshes++;
+}
+#else
+void epdGrey(const uint8_t*) {}
+#endif
+
 void epdPowerTick() {
   if (powerOffPending && (int32_t)(millis() - powerOffDueAt) >= 0) {
     epdPowerOffNow();

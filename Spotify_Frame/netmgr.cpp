@@ -4,6 +4,7 @@
 #include "render.h"
 #include "epaper.h"
 
+#include "esp_task_wdt.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -27,7 +28,7 @@ static bool tryJoin(const String& ssid, const String& pass, uint32_t ms) {
   return WiFi.status() == WL_CONNECTED;
 }
 
-bool netConnect() {
+NetStart netConnect() {
   Preferences p;
   p.begin("gf", false);                          // read-write: may set/clear flags
   bool force = p.getBool("force_setup", false);
@@ -45,23 +46,44 @@ bool netConnect() {
       p.putBool("wifi_failed", false);
       p.putBool("force_setup", false);
       p.end();
-      return true;
+      return NET_UP;
     }
     p.putBool("wifi_failed", true);
     p.putBool("force_setup", true);              // arm the portal to reopen
     p.end();
-    return false;
+    return NET_SETUP;
   }
 
-  if (force) { p.end(); return false; }          // "re-run setup" was requested
+  if (force) { p.end(); return NET_SETUP; }          // "re-run setup" was requested
   p.end();
-  if (tryJoin(ssid, pass, 20000)) return true;
+  if (tryJoin(ssid, pass, 20000)) return NET_UP;
+  const String triedSsid = ssid, triedPass = pass;
   p.begin("gf_fallback", true);
   ssid = p.getString("wifi_ssid", WIFI_SSID);
   pass = p.getString("wifi_pass", WIFI_PASS);
   p.end();
-  return tryJoin(ssid, pass, 20000);
+  if (!ssid.length() && !triedSsid.length()) return NET_SETUP;
+  if (ssid == triedSsid && pass == triedPass) return NET_LATER;
+  return tryJoin(ssid, pass, 20000) ? NET_UP : NET_LATER;
 }
+
+void netRetry() {
+  static bool second = false;
+  Preferences p;
+  String ssid, pass;
+  for (int i = 0; i < 2 && !ssid.length(); i++) {
+    p.begin(second ? "gf_fallback" : "gf", true);
+    ssid = p.getString("wifi_ssid", second ? WIFI_SSID : "");
+    pass = p.getString("wifi_pass", second ? WIFI_PASS : "");
+    p.end();
+    second = !second;
+  }
+  if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
+}
+
+// Survives a restart but not a power cut.
+static RTC_NOINIT_ATTR uint32_t rescues;
+uint32_t netRescueAfterMs() { return (rescues ^ 0x47465243u) < 100 && rescues != 0x47465243u ? 3UL * 3600000 : 15UL * 60000; }
 
 // Clear the saved network and arm the setup portal for the next boot, so the
 // frame comes up in first-time "choose your Wi-Fi" mode. Everything else in
@@ -120,7 +142,8 @@ border-radius:12px;background:#2b2620;color:#f6f1e7}
 message, the password probably needs a small fix.</p>
 </main></body></html>)html";
 
-void netPortal() {
+void netPortal(uint32_t forMs) {
+  if (forMs) rescues = (rescues ^ 0x47465243u) < 99 ? ((rescues ^ 0x47465243u) + 1) ^ 0x47465243u : 0x47465243u ^ 1;
   // AP_STA (not plain AP) so the one network scan below cannot knock the access
   // point offline. The old code scanned in AP mode AND re-scanned on every
   // captive-portal probe — and each scan briefly tears the SoftAP down, which is
@@ -222,9 +245,12 @@ void netPortal() {
   });
   portal.begin();
   Serial.println("portal: waiting for setup...");
+  const uint32_t opened = millis();
   while (true) {
     dns.processNextRequest();
     portal.handleClient();
+    esp_task_wdt_reset();
+    if (forMs && millis() - opened > forMs) ESP.restart();
     delay(5);
   }
 }

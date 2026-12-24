@@ -1,15 +1,18 @@
 #include "verses.h"
+#include "verses_more.h"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <time.h>
 
 static uint32_t* offsets = nullptr;
-static uint32_t nVerses = 0;
+static uint32_t nVerses = 0;                 // all of them
+static uint32_t nStored = 0;                 // the first ones, on the data partition
+static constexpr uint32_t N_MORE = sizeof MORE_VERSES / sizeof MORE_VERSES[0];
 static uint8_t* favBits = nullptr;
 static uint32_t favBytes = 0;
 static String translation = "NIV";
 
-#define RECENT_N 60
+#define RECENT_N 120
 static int recent[RECENT_N];
 static int recentPos = 0;
 
@@ -26,15 +29,15 @@ static void* bigAlloc(size_t n) {
 bool versesBegin() {
   File idx = LittleFS.open("/verses.idx", "r");
   if (!idx) {
-    Serial.println("verses.idx missing — run tools/fetch_verses.py + upload data");
-    return false;
+    Serial.println("verses.idx missing — using the verses in the firmware only");
+  } else {
+    idx.read((uint8_t*)&nStored, 4);
+    if (nStored > 20000) nStored = 0;
+    if (nStored) offsets = (uint32_t*)bigAlloc(nStored * 4);
+    if (!offsets || idx.read((uint8_t*)offsets, nStored * 4) != nStored * 4) nStored = 0;
+    idx.close();
   }
-  idx.read((uint8_t*)&nVerses, 4);
-  if (nVerses == 0 || nVerses > 20000) { idx.close(); return false; }
-  offsets = (uint32_t*)bigAlloc(nVerses * 4);
-  if (!offsets) { idx.close(); nVerses = 0; return false; }
-  idx.read((uint8_t*)offsets, nVerses * 4);
-  idx.close();
+  nVerses = nStored + N_MORE;
 
   favBytes = (nVerses + 7) / 8;
   favBits = (uint8_t*)bigAlloc(favBytes);
@@ -56,9 +59,15 @@ bool versesBegin() {
 
 int versesCount() { return (int)nVerses; }
 String versesTranslation() { return translation; }
+String versesTranslation(int id) { return (uint32_t)id >= nStored ? String("BSB") : translation; }
 
 bool versesGet(int id, Verse& out) {
   if (id < 0 || (uint32_t)id >= nVerses) return false;
+  if ((uint32_t)id >= nStored) {
+    const MoreVerse& v = MORE_VERSES[id - nStored];
+    out.id = id; out.ref = v.ref; out.text = v.text; out.cat = v.cat;
+    return true;
+  }
   File f = LittleFS.open("/verses.jsonl", "r");
   if (!f) return false;
   f.seek(offsets[id]);
