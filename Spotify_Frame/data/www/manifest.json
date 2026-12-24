@@ -1,11 +1,11 @@
 {
   "name": "GraceFrame",
   "short_name": "GraceFrame",
-  "description": "Your frame — verses, music, and messages.",
+  "description": "Verses, music and settings, at home",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f1e7",
-  "theme_color": "#2b2620",
+  "background_color": "#b7c6bb",
+  "theme_color": "#b7c6bb",
   "icons": [
     { "src": "/icon.png", "sizes": "180x180", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }

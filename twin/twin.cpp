@@ -124,7 +124,7 @@ int HTTPClient::go(const char* m, const std::string& b) { r = twin::http(m, url,
 struct WebReq { std::string m, path; std::map<std::string, std::string> args, hdr; }; static std::vector<WebReq> web; static bool served = false; static std::vector<WebServer*> servers;
 void WebServer::begin() { servers.push_back(this); }
 void WebServer::handleClient() { if (web.empty() || servers.empty() || servers.back() != this) return; auto q = web.front(); web.erase(web.begin()); args = q.args; hdr = q.hdr; path = q.path; m = q.m == "POST" ? HTTP_POST : HTTP_GET; out.clear(); sent = false; auto i = r.find({q.path, m}); if (i == r.end()) i = r.find({q.path, HTTP_ANY}); if (i != r.end()) i->second(); else if (nf) nf(); if (!sent) reply(500, "text/plain", "handler sent nothing"); }
-void WebServer::reply(int c, const char* t, const std::string& b) { if (sent) return; sent = true; served = true; JsonDocument d; d["ev"] = "web"; d["s"] = c; d["t"] = t; d["b"] = b64(b); for (auto& h : out) d["h"][h.first] = h.second; emit(d); }
+void WebServer::reply(int c, const char* t, const std::string& b) { if (sent) return; sent = true; served = true; JsonDocument d; d["ev"] = "web"; d["s"] = c; d["t"] = t; for (auto& h : out) d["h"][h.first] = h.second; std::string j; serializeJson(d, j); j.pop_back(); event(j + ",\"b\":\"" + b64(b) + "\"}"); }  // by hand: ArduinoJson strings stop at 64 KB
 
 // ------------------------------------------------------------- commands
 int main(int n, char** v) {

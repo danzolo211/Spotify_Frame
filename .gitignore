@@ -24,3 +24,6 @@ __pycache__/
 
 # Generated release or offline asset include
 Spotify_Frame/ota_generated.h
+
+# downloaded Bible text used while choosing verses: not ours to publish
+tools/verse_cache/

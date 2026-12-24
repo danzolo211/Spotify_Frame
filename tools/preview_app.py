@@ -73,22 +73,7 @@ STATE = {"verse": random.randrange(len(VERSES)),
                       "her_name": "Emily"}}
 
 def read_notes_topic():
-    env = os.environ.get("GRACEFRAME_NOTES_TOPIC", "").strip()
-    if env:
-        return env
-    secrets = os.path.join(os.path.dirname(HERE), "Spotify_Frame", "secrets.h")
-    try:
-        with open(secrets, encoding="utf-8") as f:
-            m = re.search(r'#define\s+NOTES_TOPIC\s+"([^"]*)"', f.read())
-            return (m.group(1) if m else "").strip()
-    except FileNotFoundError:
-        return ""
-
-
-# Remote notes: poll the same private ntfy.sh topic the firmware listens on, so
-# this preview "frame" receives notes sent from send-note.html exactly like the
-# real device will. The topic is loaded from the ignored secrets file or env.
-NOTES_TOPIC = read_notes_topic()
+    return ""          # the old plain-text note topic is retired
 
 
 def _remote_notes_loop():

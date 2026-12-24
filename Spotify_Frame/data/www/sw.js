@@ -1,5 +1,5 @@
 // Cache the offline shell. Frame data and commands always go to the network.
-const CACHE = "graceframe-v7";
+const CACHE = "graceframe-v8";
 const SHELL = ["/", "/icon.png", "/icon-512.png", "/manifest.json"];
 
 self.addEventListener("install", event => {

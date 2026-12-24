@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#f3efe7">
+<meta name="theme-color" content="#b7c6bb">
 <!-- Fonts are intentionally SYSTEM fonts (no Google Fonts link): the frame's
      network often has no internet, and a failed web-font load used to drop the
      app into an ugly fallback. System serif/script stacks look elegant and
@@ -40,9 +40,9 @@ h2{font-size:15px;letter-spacing:.18em;text-transform:uppercase;
 .chip{display:inline-block;padding:5px 13px;border:1px solid var(--line);
   border-radius:999px;background:var(--paper2);font-size:15px;color:var(--soft);
   margin:0 6px 8px 0;cursor:pointer;user-select:none}
-.chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chip.on{background:var(--ink);color:#fbfcf8;border-color:var(--ink)}
 .btn{display:inline-block;border:0;border-radius:12px;padding:12px 18px;
-  font:inherit;font-size:17px;background:var(--ink);color:var(--paper);
+  font:inherit;font-size:17px;background:var(--ink);color:#fbfcf8;
   cursor:pointer;margin:4px 8px 4px 0}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
 .btn.small{padding:7px 13px;font-size:15px;border-radius:9px}
@@ -105,9 +105,9 @@ dialog::backdrop{background:rgba(40,34,26,.45)}
   max-height:80vh;overflow:auto;border:1px solid var(--line);color:var(--ink)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);
   bottom:calc(90px + env(safe-area-inset-bottom));background:var(--ink);
-  color:var(--paper);padding:10px 22px;border-radius:999px;font-size:16px;
+  color:#fbfcf8;padding:10px 22px;border-radius:999px;font-size:16px;
   opacity:0;transition:opacity .25s;pointer-events:none;z-index:60}
-.mode-tag{display:inline-block;background:var(--ink);color:var(--paper);
+.mode-tag{display:inline-block;background:var(--ink);color:#fbfcf8;
   border-radius:999px;padding:4px 14px;font-size:13px;letter-spacing:.14em;
   text-transform:uppercase}
 .track-t{font-size:24px;font-weight:600;text-align:center;margin:4px 0 0}
@@ -120,8 +120,9 @@ dialog::backdrop{background:rgba(40,34,26,.45)}
 details{margin-top:10px}summary{cursor:pointer;color:var(--soft)}
 
 :root{
-  --paper:#f3efe7;--paper2:#fffdf8;--ink:#24251f;--soft:#615e54;
-  --line:#d8d0c0;--gold:#795e39;--accent:#7c3935;--green:#3d5142;
+  /* the same room as the two phone apps: a green wall, paper, oak */
+  --paper:#b7c6bb;--paper2:#f6f6f1;--ink:#1f2322;--soft:#565d58;
+  --line:#cfd3ca;--gold:#6b5232;--accent:#a42f35;--green:#2f4a3a;
   --sans:system-ui,-apple-system,"Segoe UI",sans-serif;--serif:Georgia,"Times New Roman",serif;
 }
 body{font:16px/1.5 var(--sans)}
@@ -134,18 +135,19 @@ h2{letter-spacing:0;text-transform:none;font:400 23px/1.15 var(--serif);color:va
 .card{padding:clamp(15px,2.5vw,24px);border-radius:14px;box-shadow:none;margin-bottom:0;min-width:0}
 .page.on{display:grid;gap:16px}
 .page-title{grid-column:1/-1}
-.page-title p{margin:6px 0 0;color:var(--soft)}
+.page-title p{margin:6px 0 0;color:#31423a}
+header .clock{color:#31423a}
 .page-title h1{margin-bottom:0}
 .mirror{display:block}
-.frame-shell{padding:clamp(8px,1.7vw,17px);border:1px solid #c9b69b;border-radius:13px;background:#dfd0ba}
+.frame-shell{padding:13px;border-radius:5px;background:linear-gradient(150deg,#a27e58,#7d5c3c 45%,#94704b);box-shadow:inset 0 1px 0 #ffffff50,inset 0 -2px 3px #2b1a0b70,0 14px 22px -12px #10180f80}
+.frame-shell .mirror{box-shadow:0 0 0 9px #fbfbf8;margin:9px;width:calc(100% - 18px)}
 .frame-shell .mirror{border:0;border-radius:5px}
-.frame-shell.canvas-empty{background:linear-gradient(120deg,#ddd1bf,#e7dfd0)}
 .canvas-empty canvas{visibility:hidden}
 .canvas-empty{aspect-ratio:4/3}
 .frame-shell.canvas-empty canvas{height:0}
 .card-head{display:flex;align-items:baseline;gap:8px 12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}
 .card-head h2{margin:0}
-.mode-tag{background:#e9eee6;color:#354738;letter-spacing:0;text-transform:none;font-size:12px;padding:4px 9px}
+.mode-tag{background:#e2e8df;color:#2f4a3a;letter-spacing:0;text-transform:none;font-size:12px;padding:4px 9px}
 .mode-tag[data-stale]{background:#f5eadd;color:#674927}
 #frameCaption,.field-hint{margin:10px 0 0;color:var(--soft);font-size:13px}
 #nowVerse{text-align:left}
@@ -153,7 +155,7 @@ h2{letter-spacing:0;text-transform:none;font:400 23px/1.15 var(--serif);color:va
 .ref{color:var(--gold)}
 .btn,.btn.small,.chip,nav button,summary{min-height:44px}
 .btn,.btn.small{font:600 14px/1.25 var(--sans);background:var(--green);margin:0;border-radius:8px}
-.btn.ghost:hover,.chip:hover{background:#eee9dd}
+.btn.ghost:hover,.chip:hover{background:#e9eae3}
 .btn:not(.ghost):hover{background:#293c31}
 .btn:disabled,button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:2px solid #5c704b;outline-offset:3px}
@@ -178,7 +180,7 @@ nav button:focus-visible{outline-offset:-4px}
 .track-a,#tDevice{font-size:14px}
 .track-a{margin:5px 0 8px}
 #tDevice{margin:0;color:var(--soft);overflow-wrap:anywhere}
-.bar{margin:12px 0 6px;height:6px;border:0;background:#e9e3d7}
+.bar{margin:12px 0 6px;height:6px;border:0;background:#dfe2da}
 .bar i{background:var(--green)}
 .times{font:12px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .kv{gap:14px;overflow-wrap:anywhere;font-size:14px}.kv b{text-align:right}
@@ -187,13 +189,6 @@ nav button:focus-visible{outline-offset:-4px}
 .grid .nm{white-space:normal;overflow-wrap:anywhere;font-size:13px}
 .vitem .verse-open{color:inherit;text-align:left;background:none;border:0;font:inherit;padding:5px 0;cursor:pointer;flex:1;min-width:0;overflow-wrap:anywhere}
 .heart{flex:0 0 44px;width:44px;height:44px}
-.history-list{padding:0;list-style:none;margin:0}
-.history-list li{padding:12px 0;border-top:1px solid var(--line)}
-.history-list p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px}
-.note-result{min-height:1.5em;margin:10px 0 0;font-size:14px}
-.note-result[data-error]{color:var(--accent)}
-.note-count{float:right;font-weight:400;font-variant-numeric:tabular-nums}
-.note-preview{align-self:start}
 progress{width:100%;accent-color:var(--green)}
 #toast{border-radius:10px;width:max-content;max-width:calc(100vw - 32px);font-size:14px}
 [hidden]{display:none!important}
@@ -204,33 +199,29 @@ progress{width:100%;accent-color:var(--green)}
   nav{position:static;max-width:1148px;margin:12px auto 0;padding:0 26px;gap:5px;border:0;background:transparent;justify-content:flex-start}
   nav button{flex:0 1 auto;display:flex;align-items:center;gap:8px;border-radius:8px;padding:8px 16px;font-size:14px}
   nav button .ic{margin:0}
-  #pg-now,#pg-notes,#pg-settings{grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);align-items:start}
-  #pg-now .frame-card,#pg-notes .compose-card,#pg-settings .rhythm-card{grid-row:2/span 2}
-  #pg-now #nowTrack,#pg-now #nowVerse,#pg-notes .note-preview,#pg-notes .note-history{grid-column:2}
+  #pg-now,#pg-moments,#pg-settings{grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);align-items:start}
+  #pg-now .frame-card,#pg-settings .rhythm-card{grid-row:2/span 2}
+  #pg-now #nowTrack,#pg-now #nowVerse{grid-column:2}
   #pg-verses{max-width:820px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   #toast{bottom:24px}
 }
 @media(min-width:1100px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:739px){main{padding-top:12px}.sheet{max-height:82dvh}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
-.saved-note-preview{display:block;width:min(100%,240px);height:auto;margin:8px 0;border:1px solid var(--line,#d8d0c4);image-rendering:pixelated}
 input[type="range"]{accent-color:var(--green)}
-.note-emoji{margin:10px 0}
-.note-emoji .actions{margin-top:8px}
-.note-emoji .btn{min-width:44px;padding-inline:10px}
 @media(max-width:490px){.frame-shell canvas{image-rendering:auto}}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">GraceFrame</div>
+  <div class="brand">Grace Frame</div>
   <div class="clock" id="clock">Connecting to frame</div>
 </header>
 <nav aria-label="Companion app">
   <button data-pg="now" class="on"><span class="ic" aria-hidden="true">◫</span>Now</button>
   <button data-pg="verses"><span class="ic" aria-hidden="true">▤</span>Verses</button>
   <button data-pg="gallery"><span class="ic" aria-hidden="true">▧</span>Scenes</button>
-  <button data-pg="notes"><span class="ic" aria-hidden="true">✉</span>Notes</button>
+  <button data-pg="moments"><span class="ic" aria-hidden="true">♡</span>Moments</button>
   <button data-pg="settings"><span class="ic" aria-hidden="true">⚙</span>Settings</button>
 </nav>
 <main>
@@ -279,7 +270,7 @@ input[type="range"]{accent-color:var(--green)}
       <button class="btn ghost" id="btnShuffleBg">New scene</button>
     </div>
     <div class="muted" style="text-align:center;font-size:12px;margin-top:14px;
-      opacity:.7">Scripture — New International Version (NIV)</div>
+      opacity:.7"><span id="vFrom"></span></div>
   </div>
 </section>
 
@@ -317,54 +308,32 @@ input[type="range"]{accent-color:var(--green)}
   </div>
 </section>
 
-<!-- ======================= NOTES ======================= -->
-<section class="page" id="pg-notes" aria-labelledby="notesHeading">
-  <div class="page-title"><h1 id="notesHeading">Notes</h1></div>
-  <div class="card compose-card">
-    <form id="noteForm">
-      <h2>Send a note</h2>
-      <label for="noteText">Message <span class="note-count" id="noteCount">0 characters</span></label>
-      <textarea id="noteText" placeholder="Write something for the frame…" required></textarea>
-      <details class="note-emoji">
-        <summary>Add an emoji</summary>
-        <div class="actions" id="noteEmoji">
-          <button type="button" class="btn ghost" aria-label="Heart">❤️</button>
-          <button type="button" class="btn ghost" aria-label="Smile">😊</button>
-          <button type="button" class="btn ghost" aria-label="Sparkles">✨</button>
-          <button type="button" class="btn ghost" aria-label="Flower">🌸</button>
-          <button type="button" class="btn ghost" aria-label="Folded hands">🙏</button>
-        </div>
-      </details>
-      <div class="field-row">
-        <div><label for="noteFrom">From <span class="field-hint">(optional)</span></label>
-          <input id="noteFrom" autocomplete="nickname" placeholder="Your name"></div>
-        <div><label for="noteMin">Time on screen</label>
-          <select id="noteMin">
-            <option value="15">15 minutes</option><option value="30" selected>30 minutes</option>
-            <option value="60">1 hour</option><option value="120">2 hours</option>
-            <option value="0">Until dismissed</option>
-          </select></div>
-      </div>
-    </form>
-  </div>
-  <div class="card note-preview">
-    <h2>Preview</h2>
-    <div class="frame-shell canvas-empty" id="notePreviewShell">
-      <canvas class="mirror" id="notePreview" width="400" height="300" role="img" aria-label="Preview of the note on the frame"></canvas>
+<!-- ======================= MOMENTS ======================= -->
+<section class="page" id="pg-moments" aria-labelledby="momentsHeading">
+  <div class="page-title"><h1 id="momentsHeading">Moments</h1><p>The little things sent to this frame.</p></div>
+  <div class="card">
+    <h2>On the glass</h2>
+    <p class="muted" id="momentsLine">Waiting for the frame.</p>
+    <div class="actions" style="margin-top:14px">
+      <button type="button" class="btn" id="btnReplay">Show the last one again</button>
+      <button type="button" class="btn ghost" id="btnPutAway">Put it away</button>
     </div>
-    <p class="field-hint" id="notePreviewStatus" role="status">Write a message to see how it will look.</p>
-    <button type="button" class="btn ghost small" id="notePreviewRetry" hidden>Retry preview</button>
-      <div class="actions" style="margin-top:16px">
-        <button type="submit" form="noteForm" class="btn" id="btnSendNote">Send to frame</button>
-        <button type="button" class="btn ghost" id="btnClearNote">Dismiss current note</button>
-      </div>
-      <p class="note-result" id="noteResult" role="status"></p>
-      <p class="field-hint" id="noteActive"></p>
+    <p class="field-hint">Or use the button on the frame: a tap shows it again, a long press leaves a heart.</p>
   </div>
-  <div class="card note-history">
-    <div class="card-head"><h2>Note history</h2><button type="button" class="btn ghost small" id="noteHistoryClear" hidden>Clear history</button></div>
-    <p class="field-hint" id="noteHistoryHint">Notes you send from this browser appear here.</p>
-    <ul class="history-list" id="noteHistory"></ul>
+  <div class="card">
+    <h2>Pair a phone</h2>
+    <p class="muted">A code appears on the glass for three minutes. Point the phone’s camera at it. Each app remembers, so this is only needed once per phone.</p>
+    <div class="actions" style="margin-top:14px">
+      <button type="button" class="btn" data-pair="her">For the person who lives here</button>
+      <button type="button" class="btn ghost" data-pair="him">For the person who sends</button>
+    </div>
+    <p class="field-hint">Anyone who scans a code can read and send moments. Only show it to the two of you.</p>
+  </div>
+  <div class="card">
+    <h2>A life of its own</h2>
+    <label class="check"><input type="checkbox" data-stage="night"> Goodnight pages, with tonight’s moon</label>
+    <label class="check"><input type="checkbox" data-stage="memories"> Bring back old favourites now and then</label>
+    <label class="check"><input type="checkbox" data-stage="visits"> The sparrows may visit once a day</label>
   </div>
 </section>
 
@@ -403,6 +372,23 @@ input[type="range"]{accent-color:var(--green)}
     <p class="muted" style="margin-top:8px">Restarts the frame into first-time
       setup: it creates a <b>GraceFrame-Setup</b> Wi-Fi network to join and pick a
       new network. Your verses, scenes, favorites and Spotify link are kept.</p>
+  </div>
+  <div class="card" id="glassCard">
+    <h2>The glass</h2>
+    <p class="muted">Two of the frame’s abilities stay off until someone has watched this particular panel do them. Try each one, then switch it on if it looked clean. Either can be turned off again at any time.</p>
+    <label class="check"><input type="checkbox" data-stage="motion"> Let drawings move</label>
+    <label class="check"><input type="checkbox" data-stage="grey"> Four-tone photographs</label>
+    <div class="actions" style="margin-top:10px">
+      <button type="button" class="btn ghost small" data-try="chart">Test page</button>
+      <button type="button" class="btn ghost small" data-try="motion">Try movement</button>
+      <button type="button" class="btn ghost small" data-try="grey">Try four tones</button>
+      <button type="button" class="btn ghost small" data-try="night">Try goodnight</button>
+    </div>
+    <p class="field-hint" id="glassLine"></p>
+    <details><summary>Lost a phone?</summary>
+      <p class="muted">This makes a new key. Every paired phone stops working with the frame until it scans a new code. Nothing on the frame is lost.</p>
+      <button type="button" class="btn ghost small" id="btnUnpair">Unpair every phone</button>
+    </details>
   </div>
   <div class="card">
     <h2>Spotify</h2>
@@ -643,13 +629,13 @@ async function fetchStatus(){
     if (status) renderTrack(status, false);
     updateMirrorCaption();
     if (!$("#pg-settings").hidden) renderDeviceDetails();
-    syncNoteStatus();
+    if (stage) showStage();
     return false;
   }
   const s = status;
   delete modeTag.dataset.stale;
   $("#clock").textContent = s.device.time ? "Frame connected · " + s.device.time : "Frame connected";
-  const label = {spotify:"Spotify", verse:"Scripture", note:"Note", special:"Special day", boot:"Starting"}[s.mode] || "Connected";
+  const label = {spotify:"Spotify", verse:"Scripture", note:"A moment", scene:"The sparrows", pairing:"Pairing", special:"Special day", boot:"Starting"}[s.mode] || "Connected";
   modeTag.textContent = s.quiet ? label + " · Quiet hours" : label;
   renderTrack(s, true);
   if (s.bg) markScene(s.bg.i);
@@ -663,6 +649,7 @@ async function fetchStatus(){
     $("#verseHeading").textContent = s.mode === "verse" ? "Current verse" : "Last verse";
     $("#vText").textContent = s.verse.text;
     $("#vRef").textContent = s.verse.ref;
+    $("#vFrom").textContent = BIBLES[s.verse.version] || s.verse.version || "";
     const heart = $("#vHeart");
     heart.hidden = false;
     setHeartState(heart, !!s.verse.fav);
@@ -677,7 +664,7 @@ async function fetchStatus(){
   } else {
     $("#verseHeading").textContent = "Scripture";
     $("#vText").textContent = "The frame hasn’t reported a verse yet.";
-    $("#vRef").textContent = "";
+    $("#vRef").textContent = ""; $("#vFrom").textContent = "";
     $("#vHeart").hidden = true;
   }
   $("#nextIn").textContent = s.mode === "verse" && s.next_verse_s
@@ -686,7 +673,7 @@ async function fetchStatus(){
     if (!settingsInitialized) fillSettings();
     else renderDeviceDetails();
   }
-  syncNoteStatus();
+  if (stage) showStage();
   return true;
 }
 
@@ -943,217 +930,30 @@ function markScene(index){
   }
 }
 
-// ---------- Notes ----------
-function storageRead(key, fallback){
-  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+// ---------- Moments ----------
+const BIBLES = {NIV:"New International Version", BSB:"Berean Standard Bible"};
+let stage = null;
+async function loadStage(){
+  if (!frameConnected || document.hidden) return;
+  try { const r = await fetch("/api/stage", {cache:"no-store", signal:AbortSignal.timeout(5000)}); if (r.ok) { stage = await r.json(); showStage(); } } catch {}
 }
-function storageWrite(key, value){
-  try { localStorage.setItem(key, value); return true; } catch { return false; }
+function showStage(){
+  document.querySelectorAll("[data-stage]").forEach(box => { box.checked = !!stage[box.dataset.stage]; });
+  const n = stage.moments, showing = status?.mode === "note";
+  $("#momentsLine").textContent = n ? (n === 1 ? "One moment is kept here." : n + " moments are kept here.") + (showing ? " One is on the glass now." : "") : "None yet. When one arrives, it plays by itself.";
+  $("#btnReplay").disabled = !n || stage.playing; $("#btnPutAway").disabled = !showing;
+  $("#glassLine").textContent = [stage.relay_ok ? "Connected to the phones" : "Not connected to the phones yet", stage.steps_today + " small movements today"].join(" · ");
 }
-const historyKey = "gf_local_note_history_v1";
-let noteHistory = [];
-try {
-  const saved = JSON.parse(storageRead(historyKey, "[]"));
-  if (Array.isArray(saved)) noteHistory = saved.filter(note => note && typeof note.id === "string" &&
-    typeof note.text === "string" && typeof note.from === "string" &&
-    Number.isFinite(note.minutes) && Number.isFinite(note.at)).slice(0, 20);
-} catch {}
-let previewData, previewRevision = 0, previewTimer, previewState = "empty", noteBusy = false, noteAction = null, draftId;
-$("#noteFrom").value = storageRead("gf_from", "");
-function noteDraft(){
-  return {text:$("#noteText").value, from:$("#noteFrom").value, minutes:+$("#noteMin").value};
-}
-function noteResult(message, error = false){
-  const result = $("#noteResult");
-  result.textContent = message;
-  result.toggleAttribute("data-error", error);
-}
-function syncNoteStatus(){
-  const note = status?.note;
-  const visible = note?.frame_active ?? (note?.active === true && status?.mode === "note");
-  $("#noteActive").textContent = !frameConnected ? "Current note status is unavailable."
-    : note?.active === true ? (visible
-      ? "The frame reports an active note." : "A note is active while the frame shows other content.")
-      : note?.active === false ? "The frame reports no active note." : "";
-  if (!noteAction || !frameConnected) return;
-  if (noteAction.kind === "send" && note?.id === noteAction.id && visible === true) {
-    noteResult("The frame reports this note on screen.");
-    noteAction = null;
-  } else if (noteAction.kind === "clear" && note?.active === false) {
-    noteResult("The frame reports no active note.");
-    noteAction = null;
-  }
-}
-function renderNoteHistory(){
-  const list = $("#noteHistory");
-  list.replaceChildren();
-  $("#noteHistoryClear").hidden = !noteHistory.length;
-  for (const note of noteHistory) {
-    const item = document.createElement("li");
-    const meta = document.createElement("div");
-    meta.className = "field-hint";
-    meta.textContent = [new Date(note.at).toLocaleString(), note.from, "Accepted by frame"].filter(Boolean).join(" · ");
-    const copy = document.createElement("p");
-    copy.textContent = note.text;
-    const reuse = document.createElement("button");
-    reuse.type = "button";
-    reuse.className = "btn ghost small";
-    reuse.textContent = "Use again";
-    reuse.onclick = () => {
-      if (noteBusy || (noteDraft().text.trim() && !confirm("Replace your current draft with this note?"))) return;
-      $("#noteText").value = note.text;
-      $("#noteFrom").value = note.from;
-      $("#noteMin").value = String(note.minutes);
-      updateNoteDraft();
-      $("#noteText").focus();
-    };
-    item.append(meta, copy);
-    if (typeof note.preview === "string" && note.preview.startsWith("data:image/png;base64,") && note.preview.length < 80000) {
-      const image = document.createElement("img");
-      image.src = note.preview;
-      image.alt = "Saved frame preview";
-      image.className = "saved-note-preview";
-      image.width = 400;
-      image.height = 300;
-      image.loading = "lazy";
-      item.append(image);
-    }
-    item.append(reuse);
-    list.appendChild(item);
-  }
-}
-function saveNoteHistory(){
-  const saved = storageWrite(historyKey, JSON.stringify(noteHistory));
-  $("#noteHistoryHint").textContent = saved ? "Notes you send from this browser appear here."
-    : "Browser storage is unavailable. History lasts until you close this page.";
-  renderNoteHistory();
-}
-$("#noteHistoryClear").onclick = () => {
-  if (!confirm("Clear the note history on this browser?")) return;
-  noteHistory = [];
-  saveNoteHistory();
-};
-renderNoteHistory();
-
-function showPreview(state, message, canRetry = false){
-  previewState = state;
-  $("#notePreviewShell").classList.toggle("canvas-empty", state !== "ready");
-  $("#notePreviewStatus").textContent = message;
-  $("#notePreviewRetry").hidden = !canRetry;
-  $("#btnSendNote").disabled = noteBusy || state === "invalid" || state === "loading";
-}
-function updateNoteDraft(){
-  draftId = undefined;
-  noteAction = null;
-  noteResult("");
-  scheduleNotePreview();
-}
-function scheduleNotePreview(){
-  const draft = noteDraft();
-  previewData = undefined;
-  const revision = ++previewRevision;
-  clearTimeout(previewTimer);
-  $("#noteCount").textContent = [...draft.text].length + " characters";
-  if (!draft.text.trim()) return showPreview("empty", "Write a message to see how it will look.");
-  if (new TextEncoder().encode(draft.text).length > 300 || new TextEncoder().encode(draft.from).length > 80)
-    return showPreview("invalid", "Shorten your note or signature to fit the frame.");
-  showPreview("loading", "Preparing a preview from the frame…");
-  previewTimer = setTimeout(async () => {
-    try {
-      const response = await post("/api/note/preview", draft, {binary:true, timeout:6000});
-      if (!(response instanceof Response)) {
-        const invalid = new Error("The frame did not return a preview.");
-        invalid.responseStatus = 422;
-        throw invalid;
-      }
-      if (response.headers.get("content-type")?.includes("text/html")) {
-        if (revision === previewRevision) showPreview("unavailable", "Preview requires newer frame firmware. You can still send this note.");
-        return;
-      }
-      const bitmap = await readBitmap(response);
-      if (revision !== previewRevision) return;
-      drawBits($("#notePreview"), bitmap);
-      previewData = $("#notePreview").toDataURL("image/png");
-      showPreview("ready", "Exact layout rendered by your frame.");
-    } catch (error) {
-      if (revision !== previewRevision) return;
-      if (error.responseStatus === 422) {
-        showPreview("invalid", error.message);
-      } else if (error.unsupported || [404,405,501].includes(error.responseStatus)) {
-        showPreview("unavailable", "Preview requires newer frame firmware. You can still send this note.");
-      } else {
-        showPreview("unavailable", "Preview unavailable. Retry, or send the note for the frame to validate.", true);
-      }
-    }
-  }, 280);
-}
-$("#notePreviewRetry").onclick = scheduleNotePreview;
-$("#noteEmoji").onclick = event => {
-  const button = event.target.closest("button");
-  if (!button || noteBusy) return;
-  const input = $("#noteText");
-  input.setRangeText(button.textContent, input.selectionStart, input.selectionEnd, "end");
-  input.focus();
-  updateNoteDraft();
-};
-["#noteText", "#noteFrom", "#noteMin"].forEach(selector => {
-  $(selector).addEventListener("input", updateNoteDraft);
+document.querySelectorAll("[data-stage]").forEach(box => box.onchange = async () => {
+  try { stage = await post("/api/stage", {[box.dataset.stage]: box.checked}); toast("Saved"); } catch (error) { toast(requestMessage(error)); }
+  if (stage) showStage(); loadStage();
 });
-function setNoteBusy(busy){
-  noteBusy = busy;
-  ["#noteText", "#noteFrom", "#noteMin", "#btnClearNote"].forEach(selector => $(selector).disabled = busy);
-  $("#btnSendNote").disabled = busy || previewState === "invalid" || previewState === "loading";
-}
-$("#noteForm").onsubmit = async (event) => {
-  event.preventDefault();
-  if (noteBusy || previewState === "invalid" || previewState === "loading") return;
-  const draft = noteDraft();
-  if (!draft.text.trim()) {
-    noteResult("Write a message first.", true);
-    $("#noteText").focus();
-    return;
-  }
-  draftId ??= "n-" + Array.from(crypto.getRandomValues(new Uint8Array(12)), byte =>
-    byte.toString(16).padStart(2, "0")).join("");
-  setNoteBusy(true);
-  noteResult("Sending to the frame…");
-  try {
-    const preview = previewData;
-    await post("/api/note", {...draft, id:draftId});
-    noteHistory = [{...draft, id:draftId, preview, at:Date.now()}, ...noteHistory].slice(0, 20);
-    saveNoteHistory();
-    storageWrite("gf_from", draft.from);
-    noteAction = {kind:"send", id:draftId};
-    draftId = undefined;
-    $("#noteText").value = "";
-    scheduleNotePreview();
-    noteResult(typeof status?.note?.id === "string"
-      ? "Frame accepted the note. Waiting for its screen status."
-      : "Frame accepted the note. Display is unconfirmed.");
-    refreshSoon();
-  } catch (error) {
-    noteResult(error.responseStatus || error.unsupported ? error.message
-      : "The frame hasn’t confirmed receipt. Your draft is ready to retry.", true);
-    if (error.responseStatus === 422) showPreview("invalid", error.message);
-  } finally {
-    setNoteBusy(false);
-  }
-};
-$("#btnClearNote").onclick = async () => {
-  if (noteBusy) return;
-  setNoteBusy(true);
-  noteResult("Requesting dismissal…");
-  try {
-    await post("/api/note/clear", {});
-    noteAction = {kind:"clear"};
-    noteResult("Frame accepted the dismissal request.");
-    refreshSoon();
-  } catch (error) {
-    noteResult(requestMessage(error), true);
-  } finally {
-    setNoteBusy(false);
-  }
-};
+const askFrame = (path, body, said) => async () => { try { await post(path, body); toast(said); refreshSoon(); setTimeout(loadStage, 1500); } catch (error) { toast(requestMessage(error)); } };
+$("#btnReplay").onclick = askFrame("/api/replay", {}, "Look at the frame");
+$("#btnPutAway").onclick = askFrame("/api/note/clear", {}, "Put away");
+document.querySelectorAll("[data-pair]").forEach(b => b.onclick = askFrame("/api/pair", {who:b.dataset.pair}, "The code is on the glass"));
+document.querySelectorAll("[data-try]").forEach(b => b.onclick = askFrame("/api/stage/test", {what:b.dataset.try}, "Watch the frame"));
+$("#btnUnpair").onclick = () => { if (confirm("Unpair every phone? Each one will need to scan a new code.")) askFrame("/api/pair/reset", {}, "The frame is restarting with a new key")(); };
 
 // ---------- Settings ----------
 function hourOptions(sel, val){
@@ -1196,7 +996,7 @@ function renderDeviceDetails(){
   const playback = [spotifySummary(status), source, track.device, track.device_type,
     track.shuffle ? "Shuffle on" : ""].filter(Boolean).join(" · ");
   const rows = [
-    ["Bible", [d.verses == null ? "" : d.verses + " verses", d.translation].filter(Boolean).join(" · ")],
+    ["Bible", [d.verses == null ? "" : d.verses + " verses", [d.translation, "BSB"].filter(Boolean).join(" and ")].filter(Boolean).join(" · ")],
     ["Favorites", d.favs], ["Scenes", d.bgs], ["Spotify", playback],
     ["Lyrics", lyrics.on ? [lyrics.state, lyrics.lines == null ? "" : lyrics.lines + " lines",
       lyrics.route, lyrics.reason, lyrics.http ? "HTTP " + lyrics.http : "",
@@ -1418,6 +1218,7 @@ async function tick(){
 showPage(location.hash.slice(1) || "now");
 tick();
 setInterval(tick, 5000);
+setTimeout(loadStage, 900); setInterval(loadStage, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>

@@ -124,7 +124,7 @@ async function send() {
   const was = d, id = newId(), kind = kindNow(), m = { id, k: kind, m: now(), x: wordsOf(d).slice(0, 600), ...(d.at > now() && { s: d.at }), h: d.hold, ...(d.night && { n: true }) }, i = { id, kind, text: m.x, ref: d.ref, made: m.m, s: m.s ?? 0, hold: d.hold, reel, meta: m, parts: 0 };
   if (!was.at && kind === 'goodnight') m.n = true;
   try { await store.put(i); } catch { toast('This phone has no room to save it, so it was not sent.'); return; } items.push(i); if (d.idea) { await store.drop(d.idea); items = items.filter(x => x.id !== d.idea); }
-  d = FRESH(); d.kind = 'tag'; source = null; await store.set('draft', d); drawMake(); toast(m.s ? 'Sealed. It will wait for its moment.' : 'On its way.', { label: 'See it', act: () => go('sent') }); flush();
+  d = FRESH(); d.kind = 'tag'; source = null; await store.set('draft', d); drawMake(); scrollTo(0, 0); toast(m.s ? 'Sealed. It will wait for its moment.' : 'On its way.', { label: 'See it', act: () => go('sent') }); flush();
 }
 async function saveIdea() { const id = d.idea ?? newId(), idea = { id, idea: true, made: now(), kind: kindNow(), text: wordsOf(d) || KINDS[kindNow()].title, reel, draft: d.mode === 'photo' ? { ...d, photo: { ...d.photo, crop: undefined } } : d }; await store.put(idea); items = items.filter(i => i.id !== id).concat(idea); d = FRESH(); await store.set('draft', d); drawMake(); toast('Saved for another day.', { label: 'Ideas', act: () => { side = 'ideas'; go('sent'); } }); }
 
