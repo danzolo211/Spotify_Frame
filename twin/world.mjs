@@ -28,7 +28,7 @@ export function lrc(title, ms, every = 4000) { let s = ''; for (let t = 8000, n 
 
 // A relay that behaves like ntfy: ordered, cached for twelve hours, size limited.
 export class Relay {
-  constructor(clock = () => Date.now() / 1000) { this.topics = {}; this.clock = clock; this.mode = 'ok'; this.n = 0; this.published = 0; this.listeners = new Set(); this.drop = () => false; }
+  constructor(clock = () => Date.now() / 1000, host = 'ntfy.hostux.net') { this.host = host; this.topics = {}; this.clock = clock; this.mode = 'ok'; this.n = 0; this.published = 0; this.listeners = new Set(); this.drop = () => false; }
   publish(topic, message) {
     if (Buffer.byteLength(message) > 4096) return null; this.published++;
     const m = { id: 'm' + String(++this.n).padStart(11, '0'), time: Math.floor(this.clock()), expires: Math.floor(this.clock()) + 43200, event: 'message', topic, message };
@@ -36,7 +36,7 @@ export class Relay {
   }
   since(topic, s) { const now = this.clock(), all = (this.topics[topic] ?? []).filter(m => now - m.time < 43200); if (s === 'all' || !s) return all; if (/^\d+$/.test(s)) return all.filter(m => m.time >= +s); const i = all.findIndex(m => m.id === s); return i < 0 ? all : all.slice(i + 1); }
   answer(url, now, req) {
-    const u = new URL(url); if (!/ntfy/.test(u.host) && !/^(localhost|127)/.test(u.host)) return; if (this.mode === 'down') return { s: 502, b: '' }; if (this.mode === 'dead') return { s: -1, l: 6000 }; if (this.mode === 'limit') return { s: 429, b: '' };
+    const u = new URL(url); if (u.host !== this.host) return; if (this.mode === 'down') return { s: 502, b: '' }; if (this.mode === 'dead') return { s: -1, l: 6000 }; if (this.mode === 'limit') return { s: 429, b: '' };
     if (u.pathname === '/v1/health') return { s: 200, b: '{"healthy":true}' };
     const [, topic, kind] = u.pathname.split('/');
     if (req.m === 'POST' || req.m === 'PUT') { const m = this.publish(topic, Buffer.from(req.b || '', 'base64').toString()); return m ? { s: 200, b: JSON.stringify(m), l: 150 } : { s: 413, b: '' }; }
@@ -45,6 +45,7 @@ export class Relay {
 }
 export class Push { constructor() { this.sent = []; this.status = 201; } answer(url, now, req) { if (!/push\.apple\.com|fcm\.googleapis|push\.services\.mozilla/.test(url)) return; this.sent.push({ url, now, h: req.h, body: req.b }); return { s: this.status, b: '' }; } }
 export class World {
-  constructor(o = {}) { this.spotify = new Spotify(); this.lyrics = new Lyrics(); this.relay = o.relay ?? new Relay(); this.push = new Push(); this.log = []; this.unknown = []; }
-  answer(req) { const u = req.u; for (const s of [this.spotify, this.lyrics, this.push, this.relay]) { const r = s.answer(u, req.at, req); if (r) return r; } this.unknown.push(u); return { s: 404, b: '' }; }
+  constructor(o = {}) { this.spotify = new Spotify(); this.lyrics = new Lyrics(); this.relay = o.relay ?? new Relay(); this.backup = new Relay(() => this.relay.clock(), 'ntfy.adminforge.de'); this.push = new Push(); this.log = []; this.unknown = []; }
+  mail(u, at, req) { return this.relay.answer(u, at, req) ?? this.backup.answer(u, at, req); }      // what a phone sees
+  answer(req) { const u = req.u; for (const s of [this.spotify, this.lyrics, this.push, this.relay, this.backup]) { const r = s.answer(u, req.at, req); if (r) return r; } this.unknown.push(u); return { s: 404, b: '' }; }
 }

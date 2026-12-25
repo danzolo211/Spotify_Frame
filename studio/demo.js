@@ -8,7 +8,7 @@ const hub = () => { let w = globalThis.window; try { while (w.parent !== w && w.
 export function openHub() { const w = globalThis.window ?? globalThis; w.graceHub ??= { topics: new Map(), ears: new Set(), n: 0 }; return w.graceHub; }
 const H = () => { const w = hub(); return w.graceHub ?? openHub(); };
 export function demoOptions(flip = false) {
-  return { flip, fetch: async (url, o = {}) => { const g = H(), [, t, rest] = new URL(url).pathname.split('/'), l = g.topics.get(t) ?? []; if (o.method === 'POST') { l.push({ id: 'm' + ++g.n, event: 'message', message: o.body }); g.topics.set(t, l); setTimeout(() => g.ears.forEach(e => e(t)), 60); return { ok: true, status: 200 }; } void rest; const since = new URL(url).searchParams.get('since'), k = l.findIndex(m => m.id === since); return { ok: true, status: 200, text: async () => l.slice(k + 1).map(m => JSON.stringify(m)).join('\n') }; },
+  return { flip, relays: ['https://demo.invalid'], fetch: async (url, o = {}) => { const g = H(), [, t, rest] = new URL(url).pathname.split('/'), l = g.topics.get(t) ?? []; if (o.method === 'POST') { l.push({ id: 'm' + ++g.n, event: 'message', message: o.body }); g.topics.set(t, l); setTimeout(() => g.ears.forEach(e => e(t)), 60); return { ok: true, status: 200 }; } void rest; const since = new URL(url).searchParams.get('since'), k = l.findIndex(m => m.id === since); return { ok: true, status: 200, text: async () => l.slice(k + 1).map(m => JSON.stringify(m)).join('\n') }; },
     source: (topic, on) => { const g = H(), ear = t => { if (t === topic) on(); }; g.ears.add(ear); return { readyState: 1, close: () => g.ears.delete(ear) }; } };
 }
 export class DemoFrame {

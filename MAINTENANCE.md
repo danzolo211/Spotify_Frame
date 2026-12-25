@@ -5,7 +5,7 @@ For whoever opens this next, probably you in six months.
 ## How it fits together
 
 **The phone is the studio, the frame is the stage.** A phone draws a story, packs it as a small film of 1-bit pictures
-(a *reel*), seals it with the frame's private key, and leaves it at a public mailbox (ntfy.sh). The frame collects it,
+(a *reel*), seals it with the frame's private key, and leaves it at one of two public mailboxes. The frame collects it,
 checks it, keeps it, and plays it when the moment is right. The phone's preview plays the same bytes. A new story is
 therefore a change to a web page, never to the frame.
 
@@ -76,8 +76,12 @@ message can turn them on from far away.
 
 - **New router or password.** The frame shows its setup screen when it can't find its network. Join **GraceFrame-Setup**.
 - **Spotify asks for a new sign-in.** `python tools/spotify_auth.py --id … --secret … --device graceframe.local`
-- **ntfy.sh closes.** Verses, scenes, music and everything kept on the frame carry on. Sending needs another ntfy server:
-  `RELAY_URL` in `config.h` and `RELAY` in `studio/line.js`.
+- **A mailbox closes.** The two are ntfy.hostux.net and ntfy.adminforge.de, run by volunteers. They hold sealed envelopes
+  for twelve hours and can't open them. If one stops, everything goes through the other by itself. If both stop, verses,
+  scenes, music and everything kept on the frame carry on, and updates still arrive, so new ones can be sent from afar:
+  `RELAY_URLS` in `config.h`, `RELAYS` in `studio/line.js`, and `connect-src` at the top of `send/index.html` and
+  `keep/index.html`. The project's own ntfy.sh won't do: since 16 December 2026 it refuses messages from web pages.
+  Others are listed at https://docs.ntfy.sh/integrations/.
 - **GitHub Pages closes.** Apps already on the phones open from their own copy. The address is in `config.h` (`APP_URL`) and
   `install.py` (`UPDATES`).
 - **A phone is lost.** Make a new key on the frame's own page, under **Settings**. Both phones then need the new code.
@@ -87,7 +91,7 @@ message can turn them on from far away.
 | | |
 |---|---|
 | `node --test twin/spotify.test.mjs` | music: 19 checks |
-| `node --test twin/moments.test.mjs` | arriving, waiting, power cuts, bad messages: 24 |
+| `node --test twin/moments.test.mjs` | arriving, waiting, power cuts, bad messages, a mailbox that fails: 28 |
 | `node --test twin/house.test.mjs` | long runs, outages, wear limits: 12 |
 | `node --test twin/apps.test.mjs` | both apps in a browser against the frame's program: 10 |
 | `node --test twin/home.test.mjs` | the page on the Wi-Fi: 3 |

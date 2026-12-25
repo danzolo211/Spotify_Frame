@@ -1,9 +1,10 @@
 #pragma once
 // The line between the frame and the two phones.
 //
-// ntfy.sh carries sealed envelopes and nothing else: the frame makes one secret,
+// Two public ntfy servers carry sealed envelopes and nothing else. Whoever sends uses
+// the first that answers, and everybody looks in both. The frame makes one secret,
 // shows it once as a QR code on its own glass, and everything is encrypted with
-// keys derived from it. The relay sees random topic names, sizes and times.
+// keys derived from it. The relays see random topic names, sizes and times.
 //
 //   key     = 32 random bytes, in NVS
 //   down    = "gf" + HKDF(key, "down topic")      phones write, the frame reads

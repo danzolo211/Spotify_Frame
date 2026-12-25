@@ -18,14 +18,16 @@
 
 static constexpr size_t PART = 3000;               // sealed and encoded, just under ntfy's 4096
 static constexpr size_t PAYLOAD_MAX = 65000;
-static constexpr uint32_t POLL_MS = 15000, POLL_AWAKE_MS = 3000, AWAKE_MS = 120000;
+static constexpr uint32_t POLL_MS = 15000, POLL_AWAKE_MS = 3000, POLL_SPARE_MS = 90000, AWAKE_MS = 120000;
 static constexpr int ASSEMBLIES = 6;
+static const char* const RELAYS[] = RELAY_URLS;
+static constexpr int BOXES = sizeof RELAYS / sizeof RELAYS[0];
 
 struct Out { uint8_t id[8]; std::vector<uint8_t> data; size_t part = 0; bool item = false, sending = false; };
 struct Assembly { uint8_t id[8]; uint8_t parts = 0; uint32_t have = 0, at = 0; std::vector<std::vector<uint8_t>> part; };
 
 static uint8_t key[32], downKey[32], upKey[32], signer[32];
-static String downTopic, upTopic, signerPub, cursor;
+static String downTopic, upTopic, signerPub, cursor[BOXES];
 static SemaphoreHandle_t lock;                     // guards everything below
 static std::deque<Arrival> inbox;
 static std::deque<Out> outbox;
@@ -37,6 +39,13 @@ static volatile uint32_t seenAt = 0;
 static uint32_t awakeUntil = 0;
 
 struct Hold { Hold() { xSemaphoreTake(lock, portMAX_DELAY); } ~Hold() { xSemaphoreGive(lock); } };
+
+// The bookmark: the last message read in each mailbox, with commas between.
+static String bookmark() {
+  String all = cursor[0];
+  for (int i = 1; i < BOXES; i++) all += "," + cursor[i];
+  return all;
+}
 
 static String topicOf(const char* info) {
   uint8_t t[16];
@@ -194,9 +203,17 @@ static void relayTask(void*) {
   http.setReuse(true);
   http.setConnectTimeout(6000);
   http.setTimeout(10000);
-  uint32_t nextPoll = millis() + 4000, nextSend = 0;
-  uint8_t misses = 0;
-  String handed = cursor;
+  uint32_t nextPoll[BOXES], nextSend = 0;
+  for (uint32_t& t : nextPoll) t = millis() + 4000;
+  uint8_t misses[BOXES] = {};
+  int sendBox = 0, refusals = 0, open = -1;
+  // One connection at a time: a second would take memory that music needs.
+  auto begin = [&](int box, const String& path) {
+    if (open != box) client.stop();
+    open = box;
+    return http.begin(client, String(RELAYS[box]) + "/" + path);
+  };
+  String handed = bookmark();
 
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(200));
@@ -204,9 +221,10 @@ static void relayTask(void*) {
     // A TLS session needs room. Music has first claim on it.
     if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 40000) { client.stop(); continue; }
 
-    if ((int32_t)(millis() - nextPoll) >= 0) {
+    for (int box = 0; box < BOXES; box++) {
+      if ((int32_t)(millis() - nextPoll[box]) < 0) continue;
       bool ok = false;
-      if (http.begin(client, String(RELAY_URL) + "/" + downTopic + "/json?poll=1&since=" + (cursor.length() ? cursor : String("all")))) {
+      if (begin(box, downTopic + "/json?poll=1&since=" + (cursor[box].length() ? cursor[box] : String("all")))) {
         const int code = http.GET();
         if (code == 200) {
           const String body = http.getString();
@@ -220,7 +238,7 @@ static void relayTask(void*) {
               const char* id = d["id"] | "";
               const char* text = d["message"] | "";
               if (plainId(id)) {
-                cursor = id;
+                cursor[box] = id;
                 deliver((const uint8_t*)text, strlen(text), parts);
                 any = true;
               }
@@ -231,13 +249,19 @@ static void relayTask(void*) {
         }
         http.end();
       }
-      if (ok) { misses = 0; seen = true; seenAt = millis(); } else { client.stop(); if (misses < 6) misses++; }
+      if (ok) { misses[box] = 0; seen = true; seenAt = millis(); } else { client.stop(); if (misses[box] < 6) misses[box]++; }
       for (size_t i = 0; i < parts.size();) if (millis() - parts[i].at > 6UL * 3600000) parts.erase(parts.begin() + i); else i++;
       // A half-arrived moment keeps the bookmark back, so its first half is
       // fetched again if the power goes.
-      if (parts.empty() && cursor != handed) { Hold h; inbox.push_back({{}, cursor}); handed = cursor; }
+      const String mark = bookmark();
+      if (parts.empty() && mark != handed) { Hold h; inbox.push_back({{}, mark}); handed = mark; }
       const bool awake = (int32_t)(awakeUntil - millis()) > 0;
-      nextPoll = millis() + (misses ? min(15000UL << misses, 600000UL) : awake ? POLL_AWAKE_MS : app.quiet ? POLL_MS * 2 : POLL_MS);
+      // The later ones matter when those before them fail. Until then a look now and then is enough.
+      bool spare = false;
+      for (int i = 0; i < box; i++) spare |= !misses[i];
+      nextPoll[box] = millis() + (misses[box] ? min(15000UL << misses[box], 180000UL) : spare ? POLL_SPARE_MS
+                                  : awake ? POLL_AWAKE_MS : app.quiet ? POLL_MS * 2 : POLL_MS);
+      if (!ok) for (int i = box + 1; i < BOXES; i++) if (!misses[i]) nextPoll[i] = min(nextPoll[i], (uint32_t)(millis() + POLL_MS));
     }
 
     if ((int32_t)(millis() - nextSend) >= 0) {
@@ -252,7 +276,7 @@ static void relayTask(void*) {
           plain.push_back(total);
           plain.insert(plain.end(), o.data.begin() + from, o.data.begin() + from + n);
         } }
-      if (plain.size() && seal(upKey, plain.data(), plain.size(), box) && http.begin(client, String(RELAY_URL) + "/" + upTopic)) {
+      if (plain.size() && seal(upKey, plain.data(), plain.size(), box) && begin(sendBox, upTopic)) {
         http.addHeader("Cache", "yes");
         const int code = http.POST(b64url(box.data(), box.size()));
         http.end();
@@ -260,10 +284,13 @@ static void relayTask(void*) {
           Hold h;
           Out& o = outbox.front();
           if (++o.part * PART >= o.data.size()) outbox.pop_front();
+          if (outbox.empty()) sendBox = 0;
+          refusals = 0;
           nextSend = millis() + 300;
-        } else {
+        } else {                              // the next one, and a rest once all have said no
           client.stop();
-          nextSend = millis() + (code == 429 ? 90000 : 20000);
+          sendBox = (sendBox + 1) % BOXES;
+          nextSend = millis() + (++refusals % BOXES ? 1000 : code == 429 ? 90000 : 20000);
         }
       }
     }
@@ -281,7 +308,13 @@ void relayBegin() {
   Preferences p;
   if (!p.begin("gf_relay", false)) return;
   const bool ok = secret(p, "key", key, [](uint8_t* k) { esp_fill_random(k, 32); return true; }) && secret(p, "signer", signer, makeSigner);
-  cursor = p.getString("cursor", "");
+  String marks = p.getString("cursor", "");
+  for (String& c : cursor) {
+    const int comma = marks.indexOf(',');
+    c = comma < 0 ? marks : marks.substring(0, comma);
+    if (!plainId(c.c_str())) c = "";
+    marks = comma < 0 ? String("") : marks.substring(comma + 1);
+  }
   endpoint[PUSH_HER] = p.getString("push0", "");
   endpoint[PUSH_HIM] = p.getString("push1", "");
   p.end();

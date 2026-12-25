@@ -19,7 +19,7 @@ const t = f => f.elapsed + f.now;
 
 class Phone {
   constructor(f, line) { this.f = f; this.line = line; this.seen = ''; this.events = []; this.items = []; }
-  static async on(f, k = key) { const relay = f.world.relay; const fetch = async (u, o = {}) => { const r = relay.answer(u.replace('https://ntfy.sh', 'https://ntfy.sh'), 0, { m: o.method || 'GET', b: o.body && Buffer.from(o.body).toString('base64') }); return { ok: r.s === 200, status: r.s, text: async () => r.b }; }; return new Phone(f, await Line.open(k, { fetch })); }
+  static async on(f, k = key) { const fetch = async (u, o = {}) => { const r = f.world.mail(u, 0, { m: o.method || 'GET', b: o.body && Buffer.from(o.body).toString('base64') }); return { ok: r.s === 200, status: r.s, text: async () => r.b }; }; return new Phone(f, await Line.open(k, { fetch })); }
   async send(kind, reel, o = {}) { const id = o.id ?? newId(); await this.line.sendItem(pack({ id, k: kind, m: this.f.time(), x: o.x ?? 'words', ...(o.s && { s: o.s }), ...(o.h && { h: o.h }), ...(o.n && { n: true }) }, reel)); return id; }
   tell(o) { return this.line.tell({ t: this.f.time(), ...o }); }
   async read() { this.seen = await this.line.poll(this.seen, m => { m.json ? this.events.push(m.json) : this.items.push(unpack(m.item)); }); return this.events; }
@@ -82,7 +82,19 @@ test('strangers, vandals and nonsense are ignored', async () => {
   const bad = Buffer.from(reels.kiss); bad[200] ^= 1; const id = await p.send('kiss', bad); await p.line.send(new TextEncoder().encode('{"c":"set","quiet":"no","t":' + f.time() + '}')); await p.line.send(new TextEncoder().encode('{"c":')); await p.line.send(new Uint8Array([71, 255, 255, 1])); await p.tell({ c: 'heart', i: '../../../etc' }); await p.tell({ c: 'push', r: 'her', to: 'https://evil.example/x' });
   await f.run(60000); await p.read(); assert.ok(p.has('refused', id)); assert.equal((await f.web('GET', '/api/stage')).json.moments, 0); assert.equal(await mode(f), 'verse'); assert.equal((await f.web('GET', '/api/stage')).json.push_her, false); await done(f);
 });
-test('the relay is down for hours', async () => { const [f, p] = await up(); f.world.relay.mode = 'dead'; await f.run(2 * 3600000); assert.equal(await mode(f), 'verse'); f.world.relay.mode = 'ok'; const id = await p.send('kiss', reels.kiss); await f.run(660000); await p.read(); assert.ok(p.has('shown', id)); await done(f); });
+test('the relay is down for hours', async () => { const [f, p] = await up(); f.world.relay.mode = f.world.backup.mode = 'dead'; await f.run(2 * 3600000); assert.equal(await mode(f), 'verse'); f.world.relay.mode = f.world.backup.mode = 'ok'; const id = await p.send('kiss', reels.kiss); await f.run(660000); await p.read(); assert.ok(p.has('shown', id)); await done(f); });
+for (const how of ['down', 'dead', 'limit']) test('either mailbox may fail: ' + how, async () => {
+  const [f, p] = await up(), { relay, backup } = f.world;
+  relay.mode = how; const a = await p.send('kiss', reels.kiss); await f.run(240000); await p.read(); assert.ok(p.has('shown', a), 'through the second');
+  relay.mode = 'ok'; backup.mode = how; await f.run(200000); const b = await p.send('hello', reels.hello); await f.run(240000); await p.read(); assert.ok(p.has('shown', b), 'through the first');
+  backup.mode = 'ok'; await f.run(200000); const n = relay.published + backup.published; await f.run(1200000); await p.read();
+  assert.ok(relay.published + backup.published - n < 4, 'says nothing twice'); assert.equal(p.events.filter(e => e.e === 'shown').length, 2); await done(f);
+});
+test('a long letter split between the mailboxes, and a power cut', async () => {
+  const [f, p] = await up(), { relay } = f.world, send = p.line.fetch; let k = 0; p.line.fetch = (u, o) => { if (o?.method === 'POST' && ++k === 2) relay.mode = 'down'; return send(u, o); };
+  const id = await p.send('long', reels.long); assert.ok(k > 2); relay.mode = 'ok'; await f.run(240000); await p.read(); assert.ok(p.has('shown', id));
+  await f.cut(); await f.start(); await f.run(200000); await p.read(); assert.equal(p.events.filter(e => e.e === 'shown' && e.i === id).length, 1); await done(f);
+});
 test('push: only after it is on the glass, without a word of it', async () => {
   const [f, p] = await up(); await p.tell({ c: 'push', r: 'her', to: 'https://web.push.apple.com/QTest' }); await f.run(30000); assert.equal(f.world.push.sent.length, 0); await p.send('hello', reels.hello, { x: 'secret words' }); await f.run(60000); await p.read(); const [s] = f.world.push.sent; assert.equal(f.world.push.sent.length, 1); assert.ok(!s.body); assert.match(s.h.Authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/);
   const [h, c, sig] = s.h.Authorization.slice(8).split(',')[0].split('.'), pub = s.h.Authorization.split('k=')[1], raw = Buffer.from(pub, 'base64url'); const k = await crypto.subtle.importKey('raw', raw, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, Buffer.from(sig, 'base64url'), Buffer.from(h + '.' + c)));

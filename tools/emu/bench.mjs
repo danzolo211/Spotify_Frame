@@ -4,7 +4,7 @@
 //
 //   node tools/emu/bench.mjs SCENARIO     install | phones | rescue | air | odd | music
 //
-// Everything runs in a sealed network of its own. The names ntfy.sh, github.io and
+// Everything runs in a sealed network of its own. The names of the two mailboxes, github.io and
 // pool.ntp.org lead to stand-ins inside this file, and nothing can reach the real ones.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from 'node:fs';
@@ -45,11 +45,11 @@ const until = async (what, f, s = 90) => { const end = Date.now() + s * 1000; fo
 // ------------------------------------------------------------ the stand-ins
 const dns = dgram.createSocket('udp4').on('message', (q, r) => { let i = 12; while (q[i]) i += q[i] + 1; const type = q.readUInt16BE(i + 1), head = Buffer.from(q.subarray(0, 12)); head.writeUInt16BE(0x8180, 2); head.writeUInt16BE(type === 1 ? 1 : 0, 6); head.writeUInt32BE(0, 8); const a = Buffer.from([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 0, 2, 1]); dns.send(Buffer.concat([head, q.subarray(12, i + 5), ...(type === 1 ? [a] : [])]), r.port, r.address); }).bind(53, '127.0.0.1');
 const ntp = dgram.createSocket('udp4').on('message', (q, r) => { const b = Buffer.alloc(48), s = Math.floor(clock() / 1000) + 2208988800; b[0] = 0x24; b[1] = 1; q.copy(b, 24, 40, 48); for (const o of [16, 32, 40]) b.writeUInt32BE(s >>> 0, o); ntp.send(b, r.port, r.address); }).bind(123, '127.0.0.1');
-const relay = new Relay(), shelf = { fault: '', served: [], music: 'down', asked: 0, impostor: '' }, strangers = new Set();
+const relay = new Relay(), backup = new Relay(undefined, 'ntfy.adminforge.de'), mail = (u, o) => relay.answer(u, clock(), o) ?? backup.answer(u, clock(), o), shelf = { fault: '', served: [], music: 'down', asked: 0, impostor: '' }, strangers = new Set();
 function serve(req, res) {
   const host = req.headers.host.split(':')[0], body = [];
   req.on('data', d => body.push(d)).on('end', () => {
-    if (host === 'ntfy.sh') { const a = relay.answer('https://ntfy.sh' + req.url, clock(), { m: req.method, b: Buffer.concat(body).toString('base64') }); res.writeHead(a.s, { 'content-length': Buffer.byteLength(a.b) }); return res.end(a.b); }
+    if (host.startsWith('ntfy.')) { const a = mail('https://' + host + req.url, { m: req.method, b: Buffer.concat(body).toString('base64') }); res.writeHead(a.s, { 'content-length': Buffer.byteLength(a.b) }); return res.end(a.b); }
     if (host === 'danzolo211.github.io') {
       const f = decodeURI(req.url).replace('/Spotify_Frame/', ''), kept = spawnSync('git', ['--git-dir', at('origin.git'), 'cat-file', 'blob', 'main:' + f], { maxBuffer: 1 << 23 }); if (kept.status) { res.writeHead(404, { 'content-length': 0 }); return res.end(); }
       const b = kept.stdout, bin = f.endsWith('.bin'); shelf.served.push(path.basename(f));
@@ -82,7 +82,7 @@ function picture(name) { return glass().then(g => { const f = path.join(process.
 // ------------------------------------------------------------ his laptop
 function project(old) {
   const p = at('project'); mkdirSync(p); for (const f of ['Install.ps1', 'tools/install', 'tools/release']) cpSync(path.join(ROOT, f), path.join(p, f), { recursive: true });
-  execFileSync(path.join(HOME, 'python/bin/python'), ['-B', path.join(ROOT, 'tools/emu/trust.py'), path.join(ROOT, 'firmware'), path.join(p, 'firmware'), 'ntfy.sh', 'danzolo211.github.io', 'accounts.spotify.com', 'api.spotify.com']);
+  execFileSync(path.join(HOME, 'python/bin/python'), ['-B', path.join(ROOT, 'tools/emu/trust.py'), path.join(ROOT, 'firmware'), path.join(p, 'firmware'), 'ntfy.hostux.net', 'ntfy.adminforge.de', 'danzolo211.github.io', 'accounts.spotify.com', 'api.spotify.com']);
   mkdirSync(at('home')); symlinkSync(path.join(HOME, 'python'), at('home/python'));
   if (old) { mkdirSync(path.join(p, 'Spotify_Frame')); cpSync(path.join(OLD, 'secrets.h'), path.join(p, 'Spotify_Frame/secrets.h')); }
   const g = (...a) => execFileSync('git', ['-C', p, ...a]); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', at('origin.git')]); g('init', '-q', '-b', 'main'); writeFileSync(path.join(p, 'README.md'), 'bench\n'); g('add', 'README.md'); g('-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'bench'); g('remote', 'add', 'origin', at('origin.git')); g('push', '-q', 'origin', 'main');
@@ -105,7 +105,7 @@ const running = async (seq, s = 90) => until(`update ${seq} to run`, async () =>
 async function installed() {                     // the same result as the installer, without the wait
   const f = oldFlash(); execFileSync(path.join(HOME, 'python/bin/python'), ['-B', path.join(ROOT, 'tools/emu/ready.py'), f, at('project')], { env: { ...process.env, GRACEFRAME_HOME: at('home') } }); await power(f); return f;
 }
-async function phone(key) { const line = await Line.open(key, { fetch: async (u, o = {}) => { const r = relay.answer(u, clock(), { m: o.method || 'GET', b: o.body && Buffer.from(o.body).toString('base64') }); return { ok: r.s === 200, status: r.s, text: async () => r.b }; } }); const p = { line, seen: '', events: [], items: [] }; p.read = async () => { p.seen = await line.poll(p.seen, m => m.json ? p.events.push(m.json) : p.items.push(unpack(m.item))); return p.events; }; p.heard = (e, i, s = 60) => until(`"${e}"`, async () => (await p.read()).find(x => x.e === e && x.i === i), s); p.send = async (k, reel) => { const i = newId(); await line.sendItem(pack({ id: i, k, m: Math.floor(clock() / 1000), x: 'words' }, reel)); return i; }; return p; }
+async function phone(key) { const line = await Line.open(key, { fetch: async (u, o = {}) => { const r = mail(u, { m: o.method || 'GET', b: o.body && Buffer.from(o.body).toString('base64') }); return { ok: r.s === 200, status: r.s, text: async () => r.b }; } }); const p = { line, seen: '', events: [], items: [] }; p.read = async () => { p.seen = await line.poll(p.seen, m => m.json ? p.events.push(m.json) : p.items.push(unpack(m.item))); return p.events; }; p.heard = (e, i, s = 60) => until(`"${e}"`, async () => (await p.read()).find(x => x.e === e && x.i === i), s); p.send = async (k, reel) => { const i = newId(); await line.sendItem(pack({ id: i, k, m: Math.floor(clock() / 1000), x: 'words' }, reel)); return i; }; return p; }
 async function scan() {                          // read the pairing code off the glass, as a camera would
   const jsQR = createRequire(import.meta.url)(path.join(ROOT, 'studio/vendor/jsqr.js')), g = await glass(), px = new Uint8ClampedArray(400 * 300 * 4); for (let i = 0; i < 120000; i++) px.fill(g[i >> 3] >> 7 - i % 8 & 1 ? 255 : 0, i * 4, i * 4 + 4);
   return (jsQR.default ?? jsQR)(px, 400, 300)?.data;

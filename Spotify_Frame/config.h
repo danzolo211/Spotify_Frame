@@ -117,7 +117,7 @@ static const SpecialDate SPECIAL_DATES[] = {
 // Where the apps are published, and what carries sealed messages between them
 // and the frame. Both must match studio/line.js.
 #define APP_URL          "https://danzolo211.github.io/Spotify_Frame/"
-#define RELAY_URL        "https://ntfy.sh"
+#define RELAY_URLS       {"https://ntfy.hostux.net", "https://ntfy.adminforge.de"}
 
 // ---------- moments ----------
 #define BUTTON_PIN       0       // the BOOT button: tap = show it again,
