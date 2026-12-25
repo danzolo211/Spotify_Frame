@@ -733,10 +733,12 @@ def key_backup(first=False):
         note("Later:  .\\Install.ps1 -KeyBackup")
         return 0
     powershell("Set-Clipboard -Value $env:GF_NOTE", GF_NOTE=HEADING + password() + "\n" + pem)
-    if yes("Paste it into a new note there and save it. Is it saved?"):
-        done.write_text(core.sha256(pem.encode()) + "\n")
-        ok("The key has a second home")
-    powershell("Set-Clipboard -Value ' '")
+    try:
+        if yes("Paste it into a new note there and save it. Is it saved?"):
+            done.write_text(core.sha256(pem.encode()) + "\n")
+            ok("The key has a second home")
+    finally:
+        powershell("Set-Clipboard -Value ' '")
     note("The clipboard is empty again.")
     return 0
 

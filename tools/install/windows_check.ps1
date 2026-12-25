@@ -40,7 +40,8 @@ Set-Content "$env:USERPROFILE\Desktop\Other\secrets.h" '#define API "other"'
 
 function Run([string] $block, [string[]] $answers) {
   Set-Content "$work/block.ps1" $block
-  $said = ($answers -join "`n") + "`n" | powershell -NoProfile -ExecutionPolicy Bypass -File "$work/block.ps1" 2>&1 | ForEach-Object { "$_" } | Tee-Object -Variable all | Out-String
+  # An empty line first: this PowerShell puts an invisible mark before the first thing it pipes.
+  $said = "`n" + ($answers -join "`n") + "`n" | powershell -NoProfile -ExecutionPolicy Bypass -File "$work/block.ps1" 2>&1 | ForEach-Object { "$_" } | Tee-Object -Variable all | Out-String
   Write-Host $said
   $said
 }
