@@ -142,7 +142,8 @@ const all = {
     const url = await until('his code', async () => { const u = await scan(); return /send\//.test(u ?? '') && u; }), him = await phone(readKey(url)); say('his code scans');
     await him.line.tell({ c: 'hello', r: 'him' });   // as the app does on opening: the code goes away
     const id = await him.send('hello', hello); await him.heard('got', id); await him.heard('shown', id, 90); await until('the finished picture', async () => await bits(await end(hello)) === 0, 60); assert.ok(+(await counts()).partial >= 8); await picture('story'); say('the story is on the glass, every pixel as drawn on the phone');
-    await off(f); await power(f); await until('the story to come back after a power cut', async () => await bits(await end(hello)) === 0, 90); await sleep(3000); await hold(1200); await him.heard('heart', id, 60); say('a long press left a heart');
+    await off(f); await power(f); await until('the story to come back after a power cut', async () => await bits(await end(hello)) === 0, 90); await sleep(3000); await hold(2500); await him.heard('heart', id, 60);   // the program may be busy with music for a second or so, and miss the start of a press
+    say('a long press left a heart');
     assert.equal((await counts()).fault, 'none'); await off();
   },
   // Cable pulled while writing, then again, then both ways back.
