@@ -33,6 +33,10 @@ start, end = datetime.datetime(2025, 1, 1), datetime.datetime(2040, 1, 1)
 def certificate(subject, key, signer, extensions):
     b = x509.CertificateBuilder().subject_name(subject).issuer_name(root).public_key(key.public_key())
     b = b.serial_number(x509.random_serial_number()).not_valid_before(start).not_valid_after(end)
+    ca = subject == root
+    extensions = [*extensions, (x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False),
+                  (x509.AuthorityKeyIdentifier.from_issuer_public_key(signer.public_key()), False),
+                  (x509.KeyUsage(not ca, False, False, False, False, ca, ca, False, False), True)]
     for e, critical in extensions:
         b = b.add_extension(e, critical)
     return b.sign(signer, hashes.SHA256())
@@ -46,6 +50,12 @@ leaf = certificate(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "bench")])
 # The root goes along too. Without it OpenSSL adds the real one from this computer's store.
 own = certificate(root, authority, authority, [(x509.BasicConstraints(True, None), True)])
 (out / "server.pem").write_bytes(leaf.public_bytes(s.Encoding.PEM) + own.public_bytes(s.Encoding.PEM))
+# Right in every way but one: it was not the authority who signed it.
+liar = ec.generate_private_key(ec.SECP384R1())
+forged = certificate(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "impostor")]), server, liar,
+                     [(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]), False), (x509.BasicConstraints(False, None), True)])
+fake = certificate(root, liar, liar, [(x509.BasicConstraints(True, None), True)])
+(out / "impostor.pem").write_bytes(forged.public_bytes(s.Encoding.PEM) + fake.public_bytes(s.Encoding.PEM))
 (out / "server-key.pem").write_bytes(server.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()))
 
 app = (source / "graceframe.bin").read_bytes()

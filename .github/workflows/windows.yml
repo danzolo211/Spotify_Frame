@@ -1,0 +1,19 @@
+# The installer on a real Windows computer. Nothing here can publish: it may only read, and its GitHub is a folder.
+name: Installer on Windows
+on:
+  workflow_dispatch:
+  push:
+    paths: [Install.ps1, INSTALL.md, 'tools/install/**', 'tools/release/**', 'firmware/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.15', allow-prereleases: true}     # the newest, which the installer must step around
+      - name: The commands from INSTALL.md, word for word, in Windows PowerShell 5.1
+        shell: powershell
+        run: ./tools/install/windows_check.ps1

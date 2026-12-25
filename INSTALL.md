@@ -7,50 +7,59 @@ Your Wi-Fi details, Spotify sign-in, settings, verses and favourites stay on the
 the bezel and plug the cable into the ESP32 board itself. So install before closing the stand if you can. After this once,
 updates arrive over Wi-Fi and it never needs opening again.
 
-## At home, with internet
+## At home, without the frame
 
-**1. Get the project onto the laptop.** In PowerShell:
-
-```powershell
-cd ([Environment]::GetFolderPath('Desktop'))
-git clone -b claude/relaxed-galileo-0cwp3m https://github.com/danzolo211/Spotify_Frame.git GraceFrame
-cd GraceFrame
-```
-
-Use a new folder like this one, next to the old project. The installer then finds your existing `secrets.h` by itself.
-
-**2. Put the two phone apps online.** They are served from the `main` branch, so nothing works from a phone until this is done.
-The old `send-note.html` stops working at the same moment.
+Open **Windows PowerShell** from the Start menu and paste all of this. It can be pasted again at any time.
 
 ```powershell
-git push origin claude/relaxed-galileo-0cwp3m:main
+& {
+  $place = Join-Path $env:USERPROFILE 'GraceFrame'
+  if (!(Get-Command git -ErrorAction SilentlyContinue)) {
+    winget install --exact --id Git.Git --source winget --silent --accept-source-agreements --accept-package-agreements
+    $env:Path += ";$env:ProgramFiles\Git\cmd"
+  }
+  $current = $false
+  if ((Test-Path "$place\.git") -and ((git -C $place config remote.origin.url) -like '*danzolo211/Spotify_Frame*')) {
+    git -C $place fetch --quiet origin main:refs/remotes/origin/main
+    git -C $place checkout --quiet main
+    git -C $place merge --quiet --ff-only origin/main
+    $current = !(git -C $place status --porcelain --untracked-files=no) -and ((git -C $place rev-parse HEAD) -eq (git -C $place rev-parse origin/main))
+  }
+  if (!$current) {
+    if (Test-Path $place) { Rename-Item $place "GraceFrame-earlier-$(Get-Date -Format yyyyMMdd-HHmmss)" }
+    git clone --branch main https://github.com/danzolo211/Spotify_Frame.git $place
+  }
+  cd $place
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Prepare
+}
 ```
 
-After a minute or two, https://danzolo211.github.io/Spotify_Frame/demo/ should open.
+It puts the project in `C:\Users\YOU\GraceFrame`. An older folder of that name is renamed, never deleted, and other copies are
+left alone. It gets Git and Python if they are missing, finds your existing `secrets.h`, makes the key that signs updates, and
+puts a first signed update online for the check at the frame. GitHub may ask you to sign in, in the browser.
 
-**3. Get everything ready.** This needs Python 3.10 to 3.14 from [python.org](https://www.python.org/downloads/), the ordinary 64-bit version.
+It asks one thing: whether to copy the signing key to the clipboard, for your password manager. Say yes.
+
+It ends with **Ready**. If it says no `secrets.h` was found, paste this with the right path:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Install.ps1 -Prepare
+cd "$env:USERPROFILE\GraceFrame"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Prepare -Secrets "C:\path\to\secrets.h"
 ```
-
-It ends with **Ready**. If it says no `secrets.h` was found, add `-Secrets "C:\path\to\secrets.h"`.
-
-**4. Check the Wi-Fi name in `secrets.h`** if you know theirs. Settings already saved on the frame win over the file,
-and a frame that can't find a known network shows its own setup screen, so this is a convenience.
 
 ## At the frame
 
 Close the Arduino IDE. Connect the laptop to the ESP32 board's own USB socket, and put the laptop on the same Wi-Fi the frame uses.
+Then, in Windows PowerShell:
 
 ```powershell
-cd (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GraceFrame')
-powershell -ExecutionPolicy Bypass -File .\Install.ps1
+cd "$env:USERPROFILE\GraceFrame"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1
 ```
 
 It finds the frame, copies its whole memory to the laptop, checks that it really is Grace Frame, and asks you to type
-`INSTALL`. Then it writes the new program beside the old one, compares every byte, and restarts the frame. No internet is
-needed for this part. Most of the wait is the backup, usually 3 to 8 minutes.
+`INSTALL`. Then it writes the new program beside the old one, compares every byte, and restarts the frame. Most of the wait is
+the backup, usually 3 to 8 minutes. No internet is needed until the update check.
 
 If it asks to **replace the startup code**, answer `y`. That is what lets the frame undo a bad wireless update by itself.
 Keep the cable in while it writes.
@@ -59,7 +68,7 @@ When the frame is back, answer `y` to go through the first checks together.
 
 ## The first checks
 
-About ten minutes. To run them again: `powershell -ExecutionPolicy Bypass -File .\Install.ps1 -Tour`
+About fifteen minutes. To run them again: `powershell -ExecutionPolicy Bypass -File .\Install.ps1 -Tour`
 
 | | What happens | What to look for |
 |---|---|---|
@@ -69,7 +78,8 @@ About ten minutes. To run them again: `powershell -ExecutionPolicy Bypass -File 
 | 4 | Your phone | Send something small. It appears on the glass and your app says when |
 | 5 | Their phone | The same picture is in their app. With notifications on, the next one makes the phone buzz |
 | 6 | Spotify | The song shows, keeps time, and gives way to a verse after you stop |
-| 7 | Power | Unplug, wait five seconds, plug it in where it will live. It comes back alone |
+| 7 | An update over the air | The frame fetches the signed update from the internet, checks it, restarts into it, tries it for a few seconds and keeps it. Afterwards it looks for new ones by itself |
+| 8 | Power | Unplug, wait five seconds, plug it in where it will live. It comes back alone |
 
 Steps 2 and 3 decide whether the two experimental display modes are switched on. Everything else works without them, and
 both can be changed later on the frame's own page, under **Settings**. It is worth looking again the next day: if a faint
@@ -90,9 +100,6 @@ If the app opened from the icon asks to be paired again, show the code again and
 
 If the board's small BOOT button is within reach in your stand, it does things too: a tap shows the last picture again, a
 second leaves a heart, four seconds shows the code.
-
-**One more switch.** On http://graceframe.local, under **Settings**, turn on automatic updates. Then you can improve the frame
-from anywhere, and only with a file signed on your laptop.
 
 There is also a page for anyone on the same Wi-Fi, with verses, scenes, music and Wi-Fi settings: http://graceframe.local
 
@@ -120,8 +127,12 @@ with `-ByHand`. If two devices are listed, choose by number, or add `-Port COM6`
 **"Let's get connected" on the glass.** It needs this home's Wi-Fi. On a phone, join **GraceFrame-Setup** and choose the
 2.4 GHz network.
 
-**The laptop can't reach `graceframe.local`.** Some routers block names like this. Find the frame's number in the router's
-list and add `-Address 192.168.1.23`.
+**The laptop can't find the frame on the Wi-Fi.** Some routers block names like `graceframe.local`, so the installer also asks every
+number near its own. If neither works, the two are on different networks, or the router keeps its guests apart. Use the main
+network, or find the frame's number in the router's list and add `-Address 192.168.1.23`.
+
+**The update check doesn't pass.** The frame is fine: it kept, or went back to, the program it had. The line above says why. Check
+the internet, then run `-Tour` again. It makes a fresh update by itself if the last number was refused.
 
 **A picture says "on its way" and doesn't appear.** During quiet hours it waits for the morning, unless
 you marked it for the night. Your app keeps *sent*, *on the frame* and *shown* apart, with the time.

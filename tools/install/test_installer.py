@@ -4,6 +4,7 @@ import hashlib
 import io
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -179,7 +180,152 @@ class BlankTests(unittest.TestCase):
         self.assertEqual(core.sha256(core.image_bytes(boot, app=False)), record["bootloader_image_sha256"])
 
 
+class AirTests(Quiet):
+    """The update check of the first evening, against a pretend frame and a real Git remote."""
+
+    def setUp(self):
+        super().setUp()
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.temp.cleanup)
+        top = Path(self.temp.name)
+        self.home, self.far, project = top / "home", top / "far.git", top / "project with space"
+        for folder in (self.home, project):
+            folder.mkdir()
+        quiet = {"check": True, "capture_output": True}
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.far], **quiet)
+        subprocess.run(["git", "init", "-q", "-b", "main", project], **quiet)
+        (project / "a.txt").write_bytes(b"one\n")
+        for words in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "one"],
+                      ["remote", "add", "origin", str(self.far)], ["push", "-q", "origin", "main"]):
+            subprocess.run(["git", "-C", project, *words], **quiet)
+        for name, value in {"ROOT": project, "HOME": self.home, "NOTE": self.home / "installed.json", "PLAN": self.home / "prepared.json"}.items():
+            p = patch.object(install, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.record = {**RECORD, "app_sha256": "a" * 64}
+
+    def far_file(self, name):
+        return subprocess.run(["git", "--git-dir", self.far, "cat-file", "blob", "main:" + name], check=True, capture_output=True).stdout
+
+    def three(self, number, body=b"\r\n\x00line\n"):
+        folder = Path(tempfile.mkdtemp(dir=self.home))
+        (folder / f"firmware-{number}.bin").write_bytes(body)
+        (folder / "manifest.txt").write_bytes(f"graceframe-s3-16m-ota-v1\n{number}\n4\n{'0' * 64}\n".encode())
+        (folder / "manifest.sig").write_bytes(b"\r\n\x00")
+        return folder
+
+    def test_an_update_goes_online_byte_for_byte_and_replaces_the_last(self):
+        install.put_online(self.three(3), 3)
+        install.put_online(self.three(4), 4)
+        self.assertEqual(self.far_file("ota/firmware-4.bin"), b"\r\n\x00line\n")
+        self.assertEqual(self.far_file("a.txt"), b"one\n")
+        listing = subprocess.run(["git", "--git-dir", self.far, "ls-tree", "-r", "--name-only", "main"], capture_output=True, text=True).stdout.split()
+        self.assertEqual(listing, ["a.txt", "ota/firmware-4.bin", "ota/manifest.sig", "ota/manifest.txt"])
+        self.assertEqual(subprocess.run(["git", "-C", install.ROOT, "status", "--porcelain"], capture_output=True).stdout, b"")
+        with self.assertRaisesRegex(core.MigrationError, "newer update"):
+            install.put_online(self.three(4), 4)
+
+    def test_the_frame_gets_the_number_below_the_waiting_update(self):
+        self.assertEqual(install.install_number(self.record), 2)
+        install.PLAN.write_bytes(core.json_bytes({"install": 2, "update": 3, "app": "a" * 64}))
+        self.assertEqual(install.install_number(self.record), 2)
+        self.assertEqual(install.install_number({**self.record, "app_sha256": "b" * 64}), 4)
+        install.PLAN.write_bytes(core.json_bytes({"install": 2, "update": 3, "app": ""}))      # signing was interrupted
+        self.assertEqual(install.install_number(self.record), 4)
+
+    def evening(self, frame, plan=None):
+        install.NOTE.write_bytes(core.json_bytes({"sequence": 2, "bootloader": "b" * 64}))
+        install.PLAN.write_bytes(core.json_bytes(plan or {"install": 2, "update": 3, "app": "a" * 64, "bootloader": "b" * 64}))
+        offered = []
+
+        def offer(*_):
+            offered.append(max(frame.online, install.last_sequence()) + 1)
+            frame.online = offered[-1]
+            install.PLAN.write_bytes(core.json_bytes({"install": 2, "update": frame.online, "app": "a" * 64, "bootloader": "b" * 64}))
+            return frame.online
+        now = iter(range(100000))
+        with patch.object(install, "call", frame), patch.object(install, "offer", offer), patch.object(install, "owner_key", return_value="k"), \
+                patch.object(install, "time", SimpleNamespace(sleep=lambda _: None, monotonic=lambda: next(now))):
+            return install.wireless(SimpleNamespace(secrets=None), "frame"), offered
+
+    def test_the_evening_update(self):
+        frame = PretendFrame()
+        self.assertEqual(self.evening(frame), (True, []))
+        self.assertEqual((frame.running, frame.auto), (3, True))
+        self.assertEqual(install.remembered(install.NOTE)["wireless"], 3)
+        self.assertEqual(self.evening(frame), (True, []))                                       # asked again: nothing new is needed
+
+    def test_a_blocked_number_and_other_startup_code_get_a_fresh_update(self):
+        frame = PretendFrame(blocked=3)
+        self.assertEqual(self.evening(frame), (True, [4]))
+        frame = PretendFrame()
+        self.assertEqual(self.evening(frame, {"install": 2, "update": 3, "app": "a" * 64, "bootloader": "c" * 64}), (True, [4]))
+
+    def test_a_failed_trial_or_no_wireless_leaves_automatic_updates_off(self):
+        frame = PretendFrame(passes=False)
+        self.assertEqual(self.evening(frame), (False, []))
+        self.assertEqual((frame.running, frame.auto), (2, False))
+        self.assertIn("went back", self.out.getvalue())
+        self.assertEqual(self.evening(PretendFrame(configured=False)), (False, []))
+
+
+class PretendFrame:
+    def __init__(self, blocked=0, passes=True, configured=True):
+        self.running, self.online, self.auto, self.phase, self.message = 2, 3, False, "idle", ""
+        self.blocked, self.passes, self.configured, self.trial = blocked, passes, configured, 0
+
+    def __call__(self, _at, path, body=None, **_):
+        if path.endswith("check"):
+            self.phase = "failed" if self.online == self.blocked else "staged"
+            self.message = "This release is blocked after a failed trial." if self.phase == "failed" else ""
+        elif path.endswith("install"):
+            self.old, self.running, self.phase, self.trial = self.running, self.online, "trial", 5
+        elif path.endswith("auto"):
+            self.auto = body["enabled"]
+        elif self.trial:
+            self.trial -= 1
+            if not self.trial:
+                self.phase = "idle"
+                if not self.passes:
+                    self.running = self.old
+        return 200, {"configured": self.configured, "sequence": self.running, "release_sequence": self.online, "phase": self.phase,
+                     "message": self.message, "trial": self.phase == "trial", "auto": self.auto}
+
+
+class KeyTests(Quiet):
+    def test_the_key_comes_back_from_the_note(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(install, "KEYS", Path(home) / "keys"), patch("builtins.input", return_value="y"):
+            public = install.owner_key()
+            board, plain = [""], install.powershell
+
+            def clipboard(script, **values):
+                if "Set-Clipboard" in script:
+                    board.append(values.get("GF_NOTE", ""))
+                    return ""
+                return board[1].replace("\n", "\r\n") if "Get-Clipboard" in script else plain(script, **values)
+            with patch.object(install, "powershell", clipboard):
+                install.key_backup(first=True)
+                self.assertEqual(len(board), 3)                  # written, then emptied
+                install.key_backup(first=True)
+                self.assertEqual(len(board), 3)                  # and not asked for twice
+                for file in install.KEYS.iterdir():
+                    file.unlink()
+                install.key_restore()
+            self.assertEqual(install.owner_key(), public)
+            self.assertNotIn(install.password(), self.out.getvalue())
+
+
 class SecretsTests(Quiet):
+    def test_finds_ours_and_not_another_projects(self):
+        with tempfile.TemporaryDirectory() as home:
+            top = Path(home)
+            for folder, text in (("Desktop/Old/Spotify_Frame", '#define WIFI_SSID "x"\n'), ("Desktop/Other", '#define API "y"\n')):
+                (top / folder).mkdir(parents=True)
+                (top / folder / "secrets.h").write_text(text)
+            with patch.object(Path, "home", return_value=top), patch.object(install, "ROOT", top / "GraceFrame"), \
+                    patch.object(install, "HOME", top / "x"), patch.object(install, "PLAN", top / "none"), patch.dict("os.environ", {"OneDrive": ""}):
+                self.assertEqual(install.find_secrets(None), (top / "Desktop/Old/Spotify_Frame/secrets.h").resolve())
+
     def test_reads_only_the_known_lines(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "secrets.h"

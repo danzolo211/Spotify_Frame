@@ -25,6 +25,9 @@ bool otaStart();
 bool otaCancel();
 bool otaActivate();
 bool otaTrial();
+// Whether music worked before this trial began, so it must work now. An expired
+// sign-in from before must not turn back every update, the one that helps included.
+bool otaTrialNeedsMusic();
 // Call only when the application has observed its required health checks.
 bool otaAcceptTrial();
 bool otaRejectTrial();

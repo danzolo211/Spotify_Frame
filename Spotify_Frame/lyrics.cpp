@@ -1,5 +1,6 @@
 #include "lyrics.h"
 #include "config.h"
+#include "trust.h"
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -377,7 +378,7 @@ static int lrcRequest(const String& url, bool isSearch, const char* route) {
   g_lastContentLength = 0;
 
   WiFiClientSecure client;
-  client.setInsecure();
+  trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);
   http.setTimeout(LYRIC_FETCH_TIMEOUT_MS);

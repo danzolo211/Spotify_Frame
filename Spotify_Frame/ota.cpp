@@ -37,6 +37,8 @@ static_assert(!*WIFI_SSID && !*WIFI_PASS && !*SP_CLIENT_ID && !*SP_CLIENT_SECRET
 
 const char* otaVersion() { return GRACEFRAME_OTA_VERSION; }
 
+extern bool musicLinked();
+
 // The Arduino core otherwise confirms its pending image during initArduino().
 extern "C" bool verifyRollbackLater() { return true; }
 
@@ -49,6 +51,7 @@ constexpr uint32_t DownloadTimeoutMs = 180000;
 constexpr size_t BootloaderBytes = 0x8000;
 constexpr char JournalNamespace[] = "gf_ota";
 constexpr char JournalKey[] = "trial_v1";
+constexpr char MusicKey[] = "music";
 
 #if GRACEFRAME_BLANKS
 const char* const buildMarker = blanks.marker;
@@ -174,10 +177,11 @@ bool readJournal(Journal& journal) {
   return result == ESP_ERR_NVS_NOT_FOUND || (result == ESP_OK && size == sizeof journal);
 }
 
-bool saveJournal(const Journal& journal) {
+bool saveJournal(const Journal& journal, int music = -1) {
   nvs_handle_t nvs;
   if (nvs_open(JournalNamespace, NVS_READWRITE, &nvs) != ESP_OK) return false;
-  const bool ok = nvs_set_blob(nvs, JournalKey, &journal, sizeof journal) == ESP_OK &&
+  const bool ok = (music < 0 || nvs_set_u8(nvs, MusicKey, music) == ESP_OK) &&
+                  nvs_set_blob(nvs, JournalKey, &journal, sizeof journal) == ESP_OK &&
                   nvs_commit(nvs) == ESP_OK;
   nvs_close(nvs);
   return ok;
@@ -364,7 +368,7 @@ void activateTask(void*) {
     publish(OtaPhase::Failed, "The staged release is unavailable.");
   } else {
     journal.pending = sequence;
-    if (!saveJournal(journal)) {
+    if (!saveJournal(journal, musicLinked())) {
       publish(OtaPhase::Failed, "Could not save the trial record.");
     } else if (esp_ota_set_boot_partition(target) != ESP_OK) {
       journal.pending = 0;
@@ -523,6 +527,15 @@ bool otaActivate() {
 bool otaTrial() {
   esp_ota_img_states_t state;
   return runningState(state) && state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+bool otaTrialNeedsMusic() {
+  nvs_handle_t nvs;
+  uint8_t music = 1;
+  if (nvs_open(JournalNamespace, NVS_READONLY, &nvs) != ESP_OK) return true;
+  nvs_get_u8(nvs, MusicKey, &music);   // absent: put there by an older version
+  nvs_close(nvs);
+  return music;
 }
 
 bool otaAcceptTrial() { return configured && finishTrial(true); }

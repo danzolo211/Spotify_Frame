@@ -841,16 +841,21 @@ bool saveUpdateAuto(bool enabled) {
   return ok;
 }
 
+bool musicLinked() {
+  return settings.spotifyOn && spotifyConfigured() && spotifyLinkState() == SP_LINK_OK;
+}
+
 static void updateTick() {
   const auto phase = otaStatus().phase;
   if (phase == OtaPhase::Trial) {
     // Panel activity is a software signal. Physical legibility and refresh
     // behavior are verified separately on the target panel before release.
     static uint32_t healthySince = 0;
+    static const bool music = otaTrialNeedsMusic();
     const bool healthy = migrationSeedReady && assetsOk && canvas.getBuffer() &&
         epdRefreshCount() >= 3 && WiFi.status() == WL_CONNECTED && timeSynced() &&
         relayHealthy() &&
-        (!settings.spotifyOn || !spotifyConfigured() || spotifyLinkState() == SP_LINK_OK);
+        (!music || !settings.spotifyOn || !spotifyConfigured() || spotifyLinkState() == SP_LINK_OK);
     if (!healthy) healthySince = 0;
     else if (!healthySince) healthySince = millis();
     else if (millis() - healthySince >= 15000) otaAcceptTrial();

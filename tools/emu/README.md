@@ -9,6 +9,7 @@ sealed network, so nothing can reach the real services.
     node tools/emu/bench.mjs rescue     the cable comes out while writing; second try; undo; restore
     node tools/emu/bench.mjs odd        startup code from another version: keep it, then replace it
     node tools/emu/bench.mjs air        updates over Wi-Fi: bad signature, cut short, damaged, good, power cut on trial
+    node tools/emu/bench.mjs music      an impostor gets no Spotify sign-in; an expired one holds back no update
 
 Each takes two to seven minutes and they can run side by side. Linux, with user namespaces, PowerShell and Node 22.
 

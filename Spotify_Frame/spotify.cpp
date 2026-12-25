@@ -1,5 +1,6 @@
 #include "spotify.h"
 #include "private_config.h"
+#include "trust.h"
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -134,7 +135,7 @@ uint32_t spotifyCooldownMs() {
 
 static bool refreshAccessToken() {
   WiFiClientSecure client;
-  client.setInsecure();
+  trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);
   http.setTimeout(8000);
@@ -175,7 +176,7 @@ int spotifyPoll(Track& t) {
   if (!accessToken.length()) return SP_ERROR;
 
   WiFiClientSecure client;
-  client.setInsecure();
+  trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);
   http.setTimeout(8000);
@@ -287,7 +288,7 @@ static bool downloadJpeg(const String& url, uint8_t** buf, size_t* len) {
   *buf = nullptr;
   *len = 0;
   WiFiClientSecure client;
-  client.setInsecure();
+  trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);
   http.setTimeout(8000);

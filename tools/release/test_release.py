@@ -82,6 +82,15 @@ class ReleaseTests(unittest.TestCase):
             release.sign(self.args)
         self.assertFalse(self.args.output.exists())
 
+    @patch("getpass.getpass", return_value="")
+    def test_the_first_evening_says_what_it_is(self, _password):
+        record = json.loads(self.args.acceptance.read_bytes())
+        self.args.acceptance.write_text(json.dumps({**record, "physical_pass": False}))
+        with self.assertRaises(release.MigrationError):
+            release.sign(self.args)
+        self.args.acceptance.write_text(json.dumps({**record, "physical_pass": False, "commissioning": True}))
+        release.sign(self.args)
+
     def test_modified_image_rejected(self):
         self.args.app.write_bytes(self.app[:-1] + b"x")
         with self.assertRaises(release.MigrationError):

@@ -31,21 +31,29 @@ Look first: `python -m http.server 8000`, then http://localhost:8000/demo/
    writes `firmware/`.
 2. Run the tests below.
 3. Try it on a frame over USB with `Install.ps1`.
-4. `Install.ps1 -Release` asks whether you saw it work, signs it, and prints the three git commands that publish it.
+4. Commit and push to `main`. Then `Install.ps1 -Release` asks whether you saw it work, signs it, and puts it online.
 
 The frame looks for updates every few hours if automatic updates are on, or when someone taps **Check for updates** on its
 own page. It accepts only a file signed by the key on your laptop, with a higher number than its own. It writes the update
-beside the running program and tries it. Unless Wi-Fi, the clock, the mailbox, the glass and Spotify all work within two
-minutes, it goes back by itself and won't try that number again. If the Spotify sign-in has expired, renew it first or switch Spotify
-off on the frame's page, otherwise every update will be turned back.
+beside the running program and tries it. Unless Wi-Fi, the clock, the mailbox and the glass all work within two minutes, and
+Spotify too if it worked before, it goes back by itself and won't try that number again. To offer the same program once more, run
+`-Release` again: it gets the next number.
 
-**Copy the signing key somewhere safe.** It is `%LOCALAPPDATA%\GraceFrame\Maintenance\signing-key.pem`, and its password
-opens only in your Windows account. If either is lost, the frame can't be updated over Wi-Fi until it is installed over
-USB again. This shows the password once, for a password manager:
+**From far away**, your own app shows under **Frame** which version and update number the frame runs.
 
-```powershell
-[Net.NetworkCredential]::new('', ((Get-Content -Raw "$env:LOCALAPPDATA\GraceFrame\Maintenance\signing-password.dpapi").Trim() | ConvertTo-SecureString)).Password
-```
+## The signing key
+
+It lives in `%LOCALAPPDATA%\GraceFrame\Maintenance` on your laptop, and its password opens only in your Windows account.
+It was never sent anywhere. `Install.ps1 -Prepare` offers to copy both to the clipboard for a password manager, and these do it any time:
+
+| | |
+|---|---|
+| Copy the key to the clipboard, to save as a note | `powershell -ExecutionPolicy Bypass -File .\Install.ps1 -KeyBackup` |
+| Bring it back on a new laptop | `powershell -ExecutionPolicy Bypass -File .\Install.ps1 -KeyRestore` |
+
+On a new laptop, first get the project as in [INSTALL.md](INSTALL.md) (only the lines before `cd $place`), then `-KeyRestore`, then
+`-Release` works as before. If the key is lost, the frame keeps working and stays on its version, until it is installed over USB again
+with a new key. If it was stolen, do the same: a frame installed again trusts only the new one.
 
 ## Limits the frame keeps
 
@@ -83,7 +91,8 @@ message can turn them on from far away.
 | `node --test twin/house.test.mjs` | long runs, outages, wear limits: 12 |
 | `node --test twin/apps.test.mjs` | both apps in a browser against the frame's program: 10 |
 | `node --test twin/home.test.mjs` | the page on the Wi-Fi: 3 |
-| `python -m unittest` in `tools/install` and `tools/release` | installer and signing: 39 and 5 |
-| `node tools/emu/bench.mjs install` (also `phones`, `rescue`, `odd`, `air`) | the shipped file, on the emulator |
+| `python -m unittest` in `tools/install` and `tools/release` | installer, publishing and signing: 46 and 6 |
+| `node tools/emu/bench.mjs install` (also `phones`, `rescue`, `odd`, `air`, `music`) | the shipped file, on the emulator |
 
-`twin/build.sh Spotify_Frame OUTPUT` builds the twin; the first lines of each test name the settings it reads.
+`.github/workflows/windows.yml` runs the installer tests and the commands from INSTALL.md on a real Windows computer after every
+change to them. `twin/build.sh Spotify_Frame OUTPUT` builds the twin; the first lines of each test name the settings it reads.

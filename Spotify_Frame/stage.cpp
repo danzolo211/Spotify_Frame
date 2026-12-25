@@ -82,11 +82,15 @@ static void tell(const char* e, const char* id, const char* key = nullptr, uint3
   relayTell(s);
 }
 
+extern bool updateAutoEnabled();
+
 static void tellState() {
   JsonDocument d;
   d["e"] = "state";
   d["t"] = clockNow();
   d["v"] = otaVersion();
+  d["u"] = otaStatus().runningSequence;
+  d["auto"] = updateAutoEnabled();
   d["up"] = millis() / 1000;
   d["quiet"][0] = settings.quietStart;
   d["quiet"][1] = settings.quietEnd;

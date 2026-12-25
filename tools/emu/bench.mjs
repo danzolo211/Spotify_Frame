@@ -2,7 +2,7 @@
 // ESP32-S3 emulator, installed by the real installer through the real esptool, with
 // a virtual e-paper panel and button. See README.md.
 //
-//   node tools/emu/bench.mjs SCENARIO     install | phones | rescue | air | odd
+//   node tools/emu/bench.mjs SCENARIO     install | phones | rescue | air | odd | music
 //
 // Everything runs in a sealed network of its own. The names ntfy.sh, github.io and
 // pool.ntp.org lead to stand-ins inside this file, and nothing can reach the real ones.
@@ -13,6 +13,7 @@ import path from 'node:path';
 import net from 'node:net';
 import dgram from 'node:dgram';
 import https from 'node:https';
+import tls from 'node:tls';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -28,7 +29,8 @@ const EMU = need('GF_EMU'), PARTS = need('GF_PARTS'), OLD = need('GF_OLD'), HOME
 if (!process.env.GF_SEALED) {                   // start again inside the sealed network
   const r = spawnSync('unshare', ['-n', '-m', 'sh', '-c', `mount --bind "$GF_RESOLV" /etc/resolv.conf && python3 -c "
 import socket,fcntl,struct
-s=socket.socket(); fcntl.ioctl(s,0x8914,struct.pack('16sh14x',b'lo',0x49))" && exec node "$0" "$1"`, new URL(import.meta.url).pathname, scenario],
+s=socket.socket(); fcntl.ioctl(s,0x8914,struct.pack('16sh14x',b'lo',0x49))
+fcntl.ioctl(s,0x8916,struct.pack('16sHH4s8x',b'lo:1',2,0,bytes([10,0,2,1])))" && exec node "$0" "$1"`, new URL(import.meta.url).pathname, scenario],
     { stdio: 'inherit', env: { ...process.env, GF_SEALED: '1', GF_RESOLV: (() => { const f = path.join(mkdtempSync(path.join(tmpdir(), 'gf-')), 'resolv.conf'); writeFileSync(f, 'nameserver 127.0.0.1\n'); return f; })() } });
   process.exit(r.status ?? 1);
 }
@@ -43,17 +45,19 @@ const until = async (what, f, s = 90) => { const end = Date.now() + s * 1000; fo
 // ------------------------------------------------------------ the stand-ins
 const dns = dgram.createSocket('udp4').on('message', (q, r) => { let i = 12; while (q[i]) i += q[i] + 1; const type = q.readUInt16BE(i + 1), head = Buffer.from(q.subarray(0, 12)); head.writeUInt16BE(0x8180, 2); head.writeUInt16BE(type === 1 ? 1 : 0, 6); head.writeUInt32BE(0, 8); const a = Buffer.from([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 0, 2, 1]); dns.send(Buffer.concat([head, q.subarray(12, i + 5), ...(type === 1 ? [a] : [])]), r.port, r.address); }).bind(53, '127.0.0.1');
 const ntp = dgram.createSocket('udp4').on('message', (q, r) => { const b = Buffer.alloc(48), s = Math.floor(clock() / 1000) + 2208988800; b[0] = 0x24; b[1] = 1; q.copy(b, 24, 40, 48); for (const o of [16, 32, 40]) b.writeUInt32BE(s >>> 0, o); ntp.send(b, r.port, r.address); }).bind(123, '127.0.0.1');
-const relay = new Relay(), shelf = { fault: '', served: [] }, strangers = new Set();
+const relay = new Relay(), shelf = { fault: '', served: [], music: 'down', asked: 0, impostor: '' }, strangers = new Set();
 function serve(req, res) {
   const host = req.headers.host.split(':')[0], body = [];
   req.on('data', d => body.push(d)).on('end', () => {
     if (host === 'ntfy.sh') { const a = relay.answer('https://ntfy.sh' + req.url, clock(), { m: req.method, b: Buffer.concat(body).toString('base64') }); res.writeHead(a.s, { 'content-length': Buffer.byteLength(a.b) }); return res.end(a.b); }
     if (host === 'danzolo211.github.io') {
-      const f = path.join(at('project'), decodeURI(req.url).replace('/Spotify_Frame/', '')); if (!existsSync(f)) { res.writeHead(404, { 'content-length': 0 }); return res.end(); }
-      const b = Buffer.from(readFileSync(f)), bin = f.endsWith('.bin'); shelf.served.push(path.basename(f));
+      const f = decodeURI(req.url).replace('/Spotify_Frame/', ''), kept = spawnSync('git', ['--git-dir', at('origin.git'), 'cat-file', 'blob', 'main:' + f], { maxBuffer: 1 << 23 }); if (kept.status) { res.writeHead(404, { 'content-length': 0 }); return res.end(); }
+      const b = kept.stdout, bin = f.endsWith('.bin'); shelf.served.push(path.basename(f));
       if (shelf.fault === 'signature' && f.endsWith('.sig')) b[b.length - 1] ^= 1; if (shelf.fault === 'damage' && bin) b[b.length >> 1] ^= 1;
       res.writeHead(200, { 'content-length': b.length }); if (shelf.fault === 'cut' && bin) return res.write(b.subarray(0, 0x60000), () => res.destroy()); return res.end(b);
     }
+    if (host === 'accounts.spotify.com') { shelf.asked++; const [code, told] = { ok: [200, '{"access_token":"fixture","expires_in":3600}'], expired: [400, '{"error":"invalid_grant"}'], down: [503, ''] }[shelf.music]; res.writeHead(code, { 'content-length': told.length }); return res.end(told); }
+    if (host === 'api.spotify.com') { res.writeHead(204); return res.end(); }
     strangers.add(host); res.writeHead(404, { 'content-length': 0 }); res.end();
   });
 }
@@ -78,14 +82,16 @@ function picture(name) { return glass().then(g => { const f = path.join(process.
 // ------------------------------------------------------------ his laptop
 function project(old) {
   const p = at('project'); mkdirSync(p); for (const f of ['Install.ps1', 'tools/install', 'tools/release']) cpSync(path.join(ROOT, f), path.join(p, f), { recursive: true });
-  execFileSync(path.join(HOME, 'python/bin/python'), ['-B', path.join(ROOT, 'tools/emu/trust.py'), path.join(ROOT, 'firmware'), path.join(p, 'firmware'), 'ntfy.sh', 'danzolo211.github.io']);
+  execFileSync(path.join(HOME, 'python/bin/python'), ['-B', path.join(ROOT, 'tools/emu/trust.py'), path.join(ROOT, 'firmware'), path.join(p, 'firmware'), 'ntfy.sh', 'danzolo211.github.io', 'accounts.spotify.com', 'api.spotify.com']);
   mkdirSync(at('home')); symlinkSync(path.join(HOME, 'python'), at('home/python'));
   if (old) { mkdirSync(path.join(p, 'Spotify_Frame')); cpSync(path.join(OLD, 'secrets.h'), path.join(p, 'Spotify_Frame/secrets.h')); }
-  https.createServer({ cert: readFileSync(path.join(p, 'firmware/server.pem')), key: readFileSync(path.join(p, 'firmware/server-key.pem')) }, serve).on('tlsClientError', e => say('TLS', e.message)).listen(443, '127.0.0.1');
+  const g = (...a) => execFileSync('git', ['-C', p, ...a]); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', at('origin.git')]); g('init', '-q', '-b', 'main'); writeFileSync(path.join(p, 'README.md'), 'bench\n'); g('add', 'README.md'); g('-c', 'user.name=bench', '-c', 'user.email=bench@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'bench'); g('remote', 'add', 'origin', at('origin.git')); g('push', '-q', 'origin', 'main');
+  const pair = n => ({ cert: readFileSync(path.join(p, `firmware/${n}.pem`)), key: readFileSync(path.join(p, 'firmware/server-key.pem')) }), honest = tls.createSecureContext(pair('server')), impostor = tls.createSecureContext(pair('impostor'));
+  https.createServer({ ...pair('server'), SNICallback: (n, done) => done(null, n === shelf.impostor ? impostor : honest) }, serve).on('tlsClientError', e => say('TLS', e.message)).listen(443, '0.0.0.0');
 }
 // Runs Install.ps1 and answers its questions the way a person would.
 function installer(args, answers) {
-  const p = spawn('pwsh', ['-NoProfile', '-File', at('project/Install.ps1'), ...args], { env: { ...process.env, GRACEFRAME_HOME: at('home') } }); let out = '', from = 0, broke; const todo = [...answers]; let busy = false;
+  const p = spawn('pwsh', ['-NoProfile', '-File', at('project/Install.ps1'), ...args], { env: { ...process.env, GRACEFRAME_HOME: at('home'), SSL_CERT_FILE: at('project/firmware/server.pem') } }); let out = '', from = 0, broke; const todo = [...answers]; let busy = false;
   const look = async () => { if (busy) return; busy = true; while (todo.length) { const m = out.slice(from).match(todo[0][0]); if (!m) break; from += m.index + m[0].length; const [, a] = todo.shift(); let v; try { v = typeof a === 'function' ? await a() : a; } catch (e) { broke = e; p.kill('SIGKILL'); return; } if (v !== undefined) p.stdin.write(v + '\n'); } busy = false; };
   const hear = d => { out += d; if (process.env.GF_LOUD) process.stdout.write(d); look(); }; p.stdout.on('data', hear); p.stderr.on('data', hear);
   const tick = setInterval(look, 300); return new Promise((r, no) => p.on('exit', code => { clearInterval(tick); if (broke) { console.log(out); return no(broke); } r({ code, out, left: todo.map(x => String(x[0])) }); }));
@@ -110,7 +116,8 @@ const hello = await encode(make('hello', { text: 'hi, you' })), kiss = await enc
 const all = {
   // The evening itself: old program, installer, first checks, phones, power cut.
   async install() {
-    project(true); const f = oldFlash(), before = flash(f); await power(f, { download: true }); 
+    project(true); fine(await installer(['-Prepare'], [[/Update 3 is signed and online/, undefined], [/clipboard now/, 'n'], [/Ready\. At the frame/, undefined]])); say('prepared at home: update 3 is online, waiting');
+    fine(await installer(['-Prepare'], [[/Update 3 is signed and online/, undefined], [/clipboard now/, 'n']])); const f = oldFlash(), before = flash(f); await power(f, { download: true });
     const r = await installer(PORT, [
       [/ones it was built with/, undefined], [/Type INSTALL/, 'INSTALL'],
       [/every byte of the frame/, async () => { const now = at('after.bin'); await control('read-region 0x0 0x1000000 after.bin'); const a = flash(now); assert.equal(region(a, 0x9000, 0x5000), region(before, 0x9000, 0x5000), 'settings changed'); assert.equal(region(a, 0x610000, 0x9e0000), region(before, 0x610000, 0x9e0000), 'storage changed'); assert.equal(region(a, 0x10000, 0x300000), region(before, 0x10000, 0x300000), 'old program changed'); assert.equal(region(a, 0, 0x9000), region(before, 0, 0x9000)); }],
@@ -122,9 +129,10 @@ const all = {
       [/Two birds just moved/, async () => { await still(); assert.ok(+(await counts()).partial >= 8, 'nothing moved'); await picture('birds'); return 'y'; }],
       [/does your phone say it was shown/, async () => { await until('his code', async () => /\/send\/#k=/.test(await scan() ?? ''), 60); return 'y'; }],
       [/their phone is ready/, ''], [/sent in their app/, async () => { await until('her code', async () => /\/keep\/#k=/.test(await scan() ?? ''), 60); return 'y'; }], [/phone buzz/, 'n'], [/return to a verse/, 'y'],
+      [/Press Enter to begin/, async () => { assert.equal((await web('/api/update')).sequence, 2); return ''; }], [/checked its signature/, undefined], [/runs update 3, which came over the air/, undefined], [/looks for new ones by itself/, undefined],
       [/Press Enter once it has power/, async () => { await off(f); await power(f); return ''; }],
       [/Everything that matters works/, undefined]]);
-    fine(r); const st = await web('/api/settings'), sp = await web('/api/status'); assert.equal(st.her_name, 'Someone'); say('settings survived', JSON.stringify({ name: st.her_name, verse_min: st.verse_min, quiet: [st.quiet_start, st.quiet_end] }), 'spotify', JSON.stringify(sp.spotify ?? sp.sp ?? {}).slice(0, 160));
+    fine(r); const up = await web('/api/update'); assert.deepEqual([up.sequence, up.auto, up.phase], [3, true, up.phase === 'up_to_date' ? 'up_to_date' : 'idle']); say('after the power cut: update 3, automatic'); const st = await web('/api/settings'), sp = await web('/api/status'); assert.equal(st.her_name, 'Someone'); say('settings survived', JSON.stringify({ name: st.her_name, verse_min: st.verse_min, quiet: [st.quiet_start, st.quiet_end] }), 'spotify', JSON.stringify(sp.spotify ?? sp.sp ?? {}).slice(0, 160));
     await off(f); assert.ok(flash(f).includes('gf_fallback'), 'private settings were not kept'); for (const w of ['NOTES_TOPIC', 'fixture-topic']) assert.ok(!r.out.includes(w)); for (const w of ['fixture-refresh', 'fedcba98', 'test-network']) assert.ok(!r.out.includes(w), 'the installer printed something private');
   },
   // Two phones pair with the code on the glass, a story arrives, the power goes, a heart comes back.
@@ -159,11 +167,19 @@ const all = {
   async air() {
     project(true); const f = await installed(); await running(2); await web('/api/settings', { spotify_on: false }); await running(2); const up = () => web('/api/update'), check = () => web('/api/update/check', {}), phase = (p, s = 120) => until('update ' + p, async () => { const u = await up(); return p.split('|').includes(u.phase) && u; }, s);
     assert.ok((await up()).configured); await check(); assert.equal((await phase('failed|up_to_date')).sequence, 2); say('nothing published: it carries on');
-    fine(await installer(['-Release'], [[/seen this exact version/, 'y'], [/offered it/, 'y'], [/Signed\. The three/, undefined]])); const signed = readFileSync(at('project/ota/firmware-3.bin')); for (const w of ['fixture-refresh', '0123456789abcdef0123456789abcdef', 'test-network']) assert.ok(!signed.includes(w), 'the update carries something private');
+    fine(await installer(['-Release'], [[/seen this exact version/, 'y'], [/offered it/, 'y'], [/Update 3 is signed and online/, undefined]])); const signed = execFileSync('git', ['--git-dir', at('origin.git'), 'cat-file', 'blob', 'main:ota/firmware-3.bin'], { maxBuffer: 1 << 23 }); for (const w of ['fixture-refresh', '0123456789abcdef0123456789abcdef', 'test-network']) assert.ok(!signed.includes(w), 'the update carries something private');
     for (const [fault, words] of [['signature', /authentic/], ['cut', /download/i], ['damage', /verif/i]]) { shelf.fault = fault; await check(); await sleep(1500); const u = await phase('failed'); assert.match(u.message, words); assert.equal(u.sequence, 2); say('refused:', fault, '-', u.message); } shelf.fault = '';
     await check(); await phase('staged'); await web('/api/update/install', {}); const u = await until('the trial', async () => { const u = await up(); return u.sequence === 3 && u; }, 90); say('running update 3 on trial', u.phase); await until('it to be accepted', async () => { const u = await up(); return u.sequence === 3 && !u.trial && u.phase === 'idle'; }, 120); say('accepted'); await picture('after-update');
     const s = await web('/api/settings'); assert.equal(s.her_name, 'Someone');
-    fine(await installer(['-Release'], [[/seen this/, 'y'], [/offered it/, 'y'], [/Signed/, undefined]])); await check(); await phase('staged'); await web('/api/update/install', {}); await until('trial of 4', async () => (await up()).sequence === 4, 90); await off(f); await power(f); await running(3); say('power cut during the trial of 4: back to 3'); await check(); const b = await phase('failed'); assert.match(b.message, /block/i); say('and it will not try 4 again:', b.message); await off();
+    fine(await installer(['-Release'], [[/seen this/, 'y'], [/offered it/, 'y'], [/Update 4 is signed and online/, undefined]])); await check(); await phase('staged'); await web('/api/update/install', {}); await until('trial of 4', async () => (await up()).sequence === 4, 90); await off(f); await power(f); await running(3); say('power cut during the trial of 4: back to 3'); assert.deepEqual(execFileSync('git', ['--git-dir', at('origin.git'), 'ls-tree', '--name-only', '-r', 'main']).toString().trim().split('\n'), ['README.md', 'ota/firmware-4.bin', 'ota/manifest.sig', 'ota/manifest.txt']); await check(); const b = await phase('failed'); assert.match(b.message, /block/i); say('and it will not try 4 again:', b.message); await off();
+  },
+  // Who the frame hands the Spotify sign-in to, and what an expired one may hold back.
+  async music() {
+    project(true); const f = await installed(), up = () => web('/api/update'), link = async () => (await web('/api/status')).device?.spotify_link, phase = p => until('update ' + p, async () => (await up()).phase === p, 120), give = async n => { fine(await installer(['-Release'], [[/seen this/, 'y'], [/offered it/, 'y'], [new RegExp(`Update ${n} is signed and online`), undefined]])); await web('/api/update/check', {}); await phase('staged'); await web('/api/update/install', {}); await until('trial of ' + n, async () => (await up()).sequence === n, 90); };
+    shelf.music = 'ok'; shelf.impostor = 'accounts.spotify.com'; await running(2); await sleep(25000); assert.equal(shelf.asked, 0); assert.equal(await link(), 'unknown'); say('an impostor with a false certificate was told nothing');
+    shelf.impostor = ''; await until('the real one', async () => await link() === 'ok', 60); say('the real one was, and music is linked');
+    shelf.music = 'down'; await give(3); await running(2, 200); say('music worked before update 3 and not after: it went back to 2 by itself');
+    shelf.music = 'expired'; await until('the sign-in to expire', async () => await link() === 'failed', 60); await give(4); await until('it to be accepted', async () => { const u = await up(); return u.sequence === 4 && !u.trial; }, 120); assert.equal(await link(), 'failed'); say('an expired sign-in does not hold back update 4'); await off();
   },
 };
 let bad = 0;

@@ -2,6 +2,7 @@
 #include "config.h"
 #include "crypt.h"
 #include "state.h"
+#include "trust.h"
 
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
@@ -14,13 +15,6 @@
 #include <freertos/task.h>
 #include <deque>
 #include <time.h>
-
-#ifdef GF_TWIN
-static const uint8_t caStart[1] = {}, caEnd[1] = {};
-#else
-extern const uint8_t caStart[] asm("_binary_x509_crt_bundle_start");
-extern const uint8_t caEnd[] asm("_binary_x509_crt_bundle_end");
-#endif
 
 static constexpr size_t PART = 3000;               // sealed and encoded, just under ntfy's 4096
 static constexpr size_t PAYLOAD_MAX = 65000;
@@ -139,7 +133,7 @@ void pushKnock(PushTo who) {
 
 static void sendKnock(int who, const String& to) {
   WiFiClientSecure client;
-  client.setCACertBundle(caStart, caEnd - caStart);
+  trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);
   http.setTimeout(8000);
@@ -195,7 +189,7 @@ static bool plainId(const char* id) {
 static void relayTask(void*) {
   static std::vector<Assembly> parts;
   WiFiClientSecure client;
-  client.setCACertBundle(caStart, caEnd - caStart);
+  trustPublic(client);
   HTTPClient http;
   http.setReuse(true);
   http.setConnectTimeout(6000);

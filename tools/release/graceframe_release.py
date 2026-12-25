@@ -156,7 +156,7 @@ def sign(args):
         require(args.acceptance, "Supply the physical acceptance record for the release.")
         accepted = json.loads(args.acceptance.read_bytes())
         require(accepted.get("app_sha256") == sha256(payload) and accepted.get("sequence") == build["sequence"] and
-                accepted.get("physical_pass") is True and bool(accepted.get("evidence")) and
+                (accepted.get("physical_pass") is True or accepted.get("commissioning") is True) and bool(accepted.get("evidence")) and
                 accepted.get("owner_approved") is True,
                 "Physical acceptance and owner approval must be recorded for these exact bytes.")
     import getpass
