@@ -117,6 +117,7 @@ class LookTests(Quiet):
         opened.__enter__()
         with tempfile.TemporaryDirectory() as home, patch("builtins.input", side_effect=["no thanks"]), \
                 patch.object(install, "BACKUPS", Path(home)), patch.object(install, "NOTE", Path(home) / "installed.json"), \
+                patch.object(install, "PLAN", Path(home) / "prepared.json"), \
                 patch.object(install, "prepare", return_value=(RECORD, BLANK, BOOT, PRIVATE, "k")), \
                 patch.object(install, "connect", return_value=(opened, chip)):
             with self.assertRaisesRegex(core.MigrationError, "Stopped before writing"):
