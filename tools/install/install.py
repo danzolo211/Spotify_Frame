@@ -544,7 +544,8 @@ def make_update(record, app, key, sequence, bootloader, evidence, given=None):
     ready, build = blanks.fill(app, "release", sequence=sequence, version=record["version"], base=UPDATES, key=key, bootloader=bootloader)
     path = find_secrets(given)
     for name, value in (private_values(path) if path else {}).items():
-        core.require(len(value) < 6 or value.encode() not in ready, f"The update would contain your {WORDS[name]}. Stopped.")
+        # A Wi-Fi called "Internet" is a word the public program contains anyway.
+        core.require(ready.count(value.encode()) == app.count(value.encode()), f"The update would contain your {WORDS[name]}.")
     work = Path(tempfile.mkdtemp(prefix=f"update-{sequence}-", dir=HOME))
     (work / "build.json").write_bytes(core.json_bytes(build))
     (work / "app.bin").write_bytes(ready)
