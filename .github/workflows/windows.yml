@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-python@v5
         with: {python-version: '3.15', allow-prereleases: true}     # the newest, which the installer must step around
       - name: The commands from INSTALL.md, word for word, in Windows PowerShell 5.1

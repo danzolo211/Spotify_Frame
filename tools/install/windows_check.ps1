@@ -11,8 +11,8 @@ Check 'three blocks are there' ($blocks.Count -eq 3)
 
 # --- a GitHub and a website of its own
 $far = "$work/far/danzolo211/Spotify_Frame.git"
-git init -q --bare -b main $far; git push -q $far "HEAD:refs/heads/main" 2>&1 | Out-Null
-if ($LASTEXITCODE) { git fetch -q --unshallow; git push -q $far "HEAD:refs/heads/main" }
+git clone -q --bare . $far; git --git-dir $far update-ref refs/heads/main (git rev-parse HEAD); git --git-dir $far symbolic-ref HEAD refs/heads/main
+Check 'the pretend GitHub has a main branch' ((git --git-dir $far rev-parse main) -eq (git rev-parse HEAD))
 git config --global "url.file:///$($far.Replace('\','/')).insteadOf" 'https://github.com/danzolo211/Spotify_Frame.git'
 $cert = New-SelfSignedCertificate -DnsName 'danzolo211.github.io' -CertStoreLocation Cert:\LocalMachine\My -KeyExportPolicy Exportable
 Export-Certificate -Cert $cert -FilePath "$work/site.cer" | Out-Null
