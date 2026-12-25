@@ -98,8 +98,8 @@ Scan with the camera and open the page. Then:
 
 If the app opened from the icon asks to be paired again, show the code again and tap **Scan the code** inside it.
 
-If the board's small BOOT button is within reach in your stand, it does things too: a tap shows the last picture again, a
-second leaves a heart, four seconds shows the code.
+If the board's small BOOT button is within reach in your stand, it does things too: a tap shows the last picture again, two
+seconds leave a heart, four seconds shows the code.
 
 There is also a page for anyone on the same Wi-Fi, with verses, scenes, music and Wi-Fi settings: http://graceframe.local
 
