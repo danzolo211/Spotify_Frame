@@ -124,7 +124,7 @@ with `-ByHand`. If two devices are listed, choose by number, or add `-Port COM6`
 
 **The glass stays as it was for two minutes.** Unplug the frame and plug it in again.
 
-**"Let's get connected" on the glass.** It needs this home's Wi-Fi. On a phone, join **GraceFrame-Setup** and choose the
+**"Let's get connected" on the glass.** In a new home it appears about three minutes after the frame is plugged in. Networks it already knows are kept. It needs this home's Wi-Fi. On a phone, join **GraceFrame-Setup** and choose the
 2.4 GHz network.
 
 **The laptop can't find the frame on the Wi-Fi.** Some routers block names like `graceframe.local`, so the installer also asks every

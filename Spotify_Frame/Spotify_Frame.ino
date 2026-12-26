@@ -24,6 +24,9 @@
 #include <time.h>
 #include "esp_task_wdt.h"
 #include "esp_heap_caps.h"
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#include <mbedtls/platform.h>
+#endif
 
 #include "config.h"
 #include "state.h"
@@ -876,10 +879,26 @@ static void updateTick() {
 }
 
 // ------------------------------------------------------------ setup/loop
+// Every secure connection wants two buffers of 16 kB. In the small internal memory
+// there was room for one connection, so with the mailbox open an update could not
+// be fetched and music had to wait. The large pieces go to the 8 MB outside.
+static void secureBuffersOutside() {
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+  mbedtls_platform_set_calloc_free(
+      [](size_t n, size_t size) -> void* {
+        if (size && n > SIZE_MAX / size) return nullptr;
+        void* p = n * size >= 8192 ? heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+        return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      },
+      heap_caps_free);
+#endif
+}
+
 void setup() {
   Serial.begin(115200);
   delay(200);
   randomSeed(esp_random());
+  secureBuffersOutside();                      // before anything opens a connection
   otaBootCheck();
   Preferences maintenance;
   if (maintenance.begin("gf_maint", true)) automaticUpdates = maintenance.getBool("automatic", false);
