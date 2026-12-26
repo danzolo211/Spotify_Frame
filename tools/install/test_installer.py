@@ -64,6 +64,97 @@ class Quiet(unittest.TestCase):
         self.addCleanup(redirect.__exit__, None, None, None)
 
 
+class TrialReleaseTests(Quiet):
+    def setUp(self):
+        super().setUp()
+        self.args = SimpleNamespace(address="graceframe.local", secrets=None)
+        self.here = {"bootloader": "0" * 64, "mac": "aa:bb:cc:dd:ee:ff"}
+        self.told = {"version": "2.2.1", "sequence": 5, "wireless_ready": True}
+        self.state = {"configured": True, "phase": "idle", "trial": False, "sequence": 5}
+        for name, value in (("firmware", ({"version": "2.2.2"}, b"app", b"boot")),
+                            ("remembered", self.here), ("owner_key", "trusted-key"),
+                            ("wait_for", self.told), ("call", (200, self.state)),
+                            ("search", None), ("offer", 6), ("ask", "TRIAL")):
+            patcher = patch.object(install, name, return_value=value)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def test_trial_records_no_physical_pass(self):
+        self.assertEqual(install.trial_release(self.args), 0)
+        evidence = self.offer.call_args.args[4]
+        self.assertEqual(evidence["physical_pass"], False)
+        self.assertEqual(evidence["supervised_trial"], True)
+
+    def test_trial_requires_local_frame_and_consent(self):
+        self.wait_for.return_value = None
+        with self.assertRaises(core.MigrationError):
+            install.trial_release(self.args)
+        self.wait_for.return_value = self.told
+        self.ask.return_value = "n"
+        with self.assertRaises(core.MigrationError):
+            install.trial_release(self.args)
+        self.offer.assert_not_called()
+
+    def test_trial_cannot_replace_an_active_trial(self):
+        self.call.return_value = (200, {**self.state, "trial": True})
+        with self.assertRaises(core.MigrationError):
+            install.trial_release(self.args)
+        self.call.return_value = (200, {**self.state, "phase": "staged"})
+        with self.assertRaises(core.MigrationError):
+            install.trial_release(self.args)
+        self.offer.assert_not_called()
+
+
+class PublishTests(Quiet):
+    def test_publish_from_branch_behind_live_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            origin, repo, signed = (root / name for name in ("origin", "repo", "signed"))
+            def git(*args, cwd=repo):
+                return subprocess.run(["git", *map(str, args)], cwd=cwd, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+            git("init", "--bare", "--initial-branch=main", origin, cwd=root)
+            git("clone", origin, repo, cwd=root)
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            ota = repo / "ota"
+            ota.mkdir()
+            (ota / "manifest.txt").write_text("graceframe-s3-16m-ota-v1\n5\n")
+            (ota / "manifest.sig").write_bytes(b"signature-5")
+            (ota / "firmware-5.bin").write_bytes(b"old firmware")
+            git("add", ".")
+            git("commit", "-m", "Sequence 5")
+            git("branch", "feature")
+            (ota / "manifest.txt").write_text("graceframe-s3-16m-ota-v1\n6\n")
+            (ota / "manifest.sig").write_bytes(b"signature-6")
+            (ota / "firmware-5.bin").rename(ota / "firmware-6.bin")
+            (repo / "site.txt").write_text("latest site")
+            git("add", "-A")
+            git("commit", "-m", "Sequence 6")
+            git("push", "origin", "main")
+            git("checkout", "feature")
+            (repo / "local.txt").write_text("local staged work")
+            git("add", "local.txt")
+            before = (git("rev-parse", "HEAD"), git("status", "--porcelain"),
+                      git("write-tree"), (ota / "manifest.txt").read_bytes(),
+                      (ota / "manifest.sig").read_bytes())
+            signed.mkdir()
+            (signed / "manifest.txt").write_bytes(b"graceframe-s3-16m-ota-v1\n7\n")
+            (signed / "manifest.sig").write_bytes(b"signature-7")
+            (signed / "firmware-7.bin").write_bytes(b"new firmware")
+            with patch.object(install, "ROOT", repo), patch.object(install, "HOME", root):
+                install.put_online(signed, 7)
+            self.assertEqual(git("ls-tree", "-r", "--name-only", "main", "ota", cwd=origin).splitlines(),
+                             ["ota/firmware-7.bin", "ota/manifest.sig", "ota/manifest.txt"])
+            self.assertEqual(git("show", "main:ota/manifest.sig", cwd=origin), "signature-7")
+            self.assertEqual(git("show", "main:ota/manifest.txt", cwd=origin), "graceframe-s3-16m-ota-v1\n7")
+            self.assertEqual(git("show", "main:site.txt", cwd=origin), "latest site")
+            self.assertEqual(before, (git("rev-parse", "HEAD"), git("status", "--porcelain"),
+                                      git("write-tree"), (ota / "manifest.txt").read_bytes(),
+                                      (ota / "manifest.sig").read_bytes()))
+            self.assertEqual(git("branch", "--show-current"), "feature")
+
+
 class LookTests(Quiet):
     def look(self, data, private=PRIVATE, answers=()):
         with patch("builtins.input", side_effect=list(answers)):

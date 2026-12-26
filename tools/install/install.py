@@ -9,7 +9,8 @@ Normally started by Install.ps1 in the top folder, which provides Python and esp
     tour      the first evening's checks, one question at a time, over Wi-Fi
     undo      return to the program that was there before
     restore   put back every byte from a backup, settings included
-    release   sign this firmware as an update for the air and put it online
+    release   sign this physically verified firmware and put it online
+    trialrelease   sign an explicitly unverified update while supervising the real frame
     keybackup, keyrestore   a copy of the signing key, for a password manager
 """
 import argparse
@@ -554,7 +555,8 @@ def make_update(record, app, key, sequence, bootloader, evidence, given=None):
     os.environ["GRACEFRAME_LOCAL_KEY_PASSWORD"] = password()
     try:
         tool.sign(SimpleNamespace(build=work / "build.json", partitions=work / "partitions.bin", app=work / "app.bin", staging=False,
-                                  acceptance=work / "acceptance.json", key=KEYS / "signing-key.pem", output=work / "signed"))
+                                  acceptance=work / "acceptance.json", key=KEYS / "signing-key.pem", output=work / "signed",
+                                  supervised_trial=evidence.get("supervised_trial") is True))
     finally:
         del os.environ["GRACEFRAME_LOCAL_KEY_PASSWORD"]
     return work / "signed"
@@ -570,7 +572,9 @@ def put_online(folder, sequence):
         with tempfile.TemporaryDirectory(dir=HOME) as folder_:
             index = {"GIT_INDEX_FILE": str(Path(folder_) / "index")}
             git("read-tree", parent, **index)
-            git("rm", "-q", "-r", "--cached", "--ignore-unmatch", "ota", **index)
+            # This private index is based on remote main, not the checked-out branch.
+            # Force removal only from that index; neither local files nor the real index change.
+            git("rm", "-q", "-f", "-r", "--cached", "--ignore-unmatch", "ota", **index)
             for file in sorted(folder.iterdir()):
                 blob = git("hash-object", "-w", "--no-filters", file)
                 git("update-index", "--add", "--cacheinfo", f"100644,{blob},ota/{file.name}", **index)
@@ -716,6 +720,39 @@ def release(args):
     return 0
 
 
+def trial_release(args):
+    """Offer an unverified build only with the matching frame and owner present on the LAN."""
+    record, app, _ = firmware()
+    here, key = remembered(NOTE), owner_key()
+    core.require(here and here.get("mac") and here.get("bootloader"),
+                 "A previous installation record from this computer is needed for a supervised trial.")
+    at = args.address
+    told = wait_for(at, here["mac"], seconds=8)
+    if not told:
+        note("Looking for your frame on this Wi-Fi.")
+        at = search(here["mac"]) or at
+        told = wait_for(at, here["mac"], seconds=15)
+    core.require(told and told.get("wireless_ready"), "Can't verify the original frame with OTA enabled. Join its Wi-Fi and try again.")
+    code, state = call(at, "/api/update")
+    core.require(code == 200 and state.get("configured") and not state.get("trial") and
+                 state.get("phase") in ("idle", "up_to_date", "cancelled", "failed") and
+                 state.get("sequence") == told.get("sequence"),
+                 "The frame is not ready for another update. Check Settings first.")
+    core.require(told.get("version") != record["version"], "This version is already running. Check the actual glass instead of offering another update.")
+    print(f"\nFrame runs {told['version']}; the unverified trial is {record['version']}.")
+    print("This offers the signed candidate on your normal OTA channel. The frame may install it automatically.")
+    print("Automatic rollback checks startup and connectivity, not whether the glass looks right.")
+    print("If the glass is wrong but the frame is online, re-offer the previous verified firmware; if it cannot reconnect, USB recovery may be necessary.")
+    core.require(ask("Are you beside the frame and willing to test this build now? Type TRIAL to offer it.").upper() == "TRIAL",
+                 "Stopped. Nothing was made.")
+    sequence = offer(record, app, key, here["bootloader"],
+                     {"supervised_trial": True, "physical_pass": False,
+                      "evidence": "Owner explicitly approved a supervised OTA trial before physical verification " + time.strftime("%Y-%m-%d %H:%M")}, args.secrets)
+    print(f"\nTrial update {sequence} is online. On http://{at}, open Settings, check for updates and install if prompted.")
+    print("You can check the actual display after the reboot. This is not a record of physical acceptance.")
+    return 0
+
+
 # ------------------------------------------------------------ the signing key
 
 HEADING = "Grace Frame signing key. Keep this whole note in a password manager.\nPassword: "
@@ -773,7 +810,7 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("action", nargs="?", default="install", choices=("prepare", "check", "install", "tour", "undo", "restore", "release", "keybackup", "keyrestore"))
+    p.add_argument("action", nargs="?", default="install", choices=("prepare", "check", "install", "tour", "undo", "restore", "release", "trialrelease", "keybackup", "keyrestore"))
     p.add_argument("--port", help="the frame's serial port, such as COM6")
     p.add_argument("--secrets", help="path of secrets.h")
     p.add_argument("--backup", help="a backup file to go back to")
@@ -782,7 +819,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         return {"prepare": lambda: make_ready(args), "keybackup": key_backup, "keyrestore": key_restore, "check": lambda: install(args, True), "install": lambda: install(args), "tour": lambda: tour(args),
-                "undo": lambda: go_back(args, False), "restore": lambda: go_back(args, True), "release": lambda: release(args)}[args.action]()
+                "undo": lambda: go_back(args, False), "restore": lambda: go_back(args, True), "release": lambda: release(args), "trialrelease": lambda: trial_release(args)}[args.action]()
     except core.MigrationError as error:
         print(f"\nStopped. {error}", file=sys.stderr)
     except (KeyboardInterrupt, EOFError):

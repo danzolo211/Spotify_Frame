@@ -152,13 +152,20 @@ def sign(args):
     payload = args.app.read_bytes()
     image_bytes(payload, app=True, standalone=True)
     require(payload.count(marker.encode("ascii")) == 1, "The app does not match the prepared release.")
+    supervised_trial = getattr(args, "supervised_trial", False)
+    require(not (args.staging and supervised_trial), "A supervised trial must use the signed production channel.")
     if not args.staging:
-        require(args.acceptance, "Supply the physical acceptance record for the release.")
+        require(args.acceptance, "Supply the acceptance record for the release.")
         accepted = json.loads(args.acceptance.read_bytes())
+        if supervised_trial:
+            approval = (accepted.get("supervised_trial") is True and accepted.get("physical_pass") is False
+                        and accepted.get("commissioning") is not True)
+        else:
+            approval = (accepted.get("supervised_trial") is not True and
+                        (accepted.get("physical_pass") is True or accepted.get("commissioning") is True))
         require(accepted.get("app_sha256") == sha256(payload) and accepted.get("sequence") == build["sequence"] and
-                (accepted.get("physical_pass") is True or accepted.get("commissioning") is True) and bool(accepted.get("evidence")) and
-                accepted.get("owner_approved") is True,
-                "Physical acceptance and owner approval must be recorded for these exact bytes.")
+                approval and bool(accepted.get("evidence")) and accepted.get("owner_approved") is True,
+                "Physical acceptance or explicit supervised-trial approval and owner approval must be recorded for these exact bytes.")
     import getpass
     password = os.environ.get("GRACEFRAME_LOCAL_KEY_PASSWORD")
     if password is None:
@@ -193,6 +200,7 @@ def main():
         signer.add_argument("--" + name, type=Path, required=True)
     signer.add_argument("--acceptance", type=Path)
     signer.add_argument("--staging", action="store_true")
+    signer.add_argument("--supervised-trial", action="store_true", help="require explicit unverified-trial acceptance instead of physical acceptance")
     args = parser.parse_args()
     try:
         (prepare if args.command == "prepare" else sign)(args)

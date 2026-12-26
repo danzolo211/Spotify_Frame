@@ -27,7 +27,7 @@ Look first: `python -m http.server 8000`, then http://localhost:8000/demo/
 
 ## Changing the frame's program
 
-1. Edit `Spotify_Frame/`, then `tools/build_firmware.sh 2.2.1`. It downloads the exact tested compiler and libraries, and
+1. Edit `Spotify_Frame/`, then `tools/build_firmware.sh 2.2.3`. It downloads the exact tested compiler and libraries, and
    writes `firmware/`.
 2. Run the tests below.
 3. Try it on a frame over USB with `Install.ps1`.
@@ -40,6 +40,11 @@ Spotify too if it worked before, it goes back by itself and won't try that numbe
 `-Release` again: it gets the next number.
 
 **From far away**, your own app shows under **Frame** which version and update number the frame runs.
+
+
+### A supervised OTA trial before physical verification
+
+Use `powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -TrialRelease` only beside the frame on the same Wi-Fi, with the original laptop and installation record. It checks the frame identity and OTA status, requires typing `TRIAL`, and signs an explicit unverified-trial record, not a physical pass. The existing signed update channel is used. Open the frame's Settings and check for updates. Verify the actual display, messaging and restart before considering the candidate accepted. Automatic rollback detects boot/connectivity failures, not visual quality. If a visually bad trial leaves the frame online, re-offer the previously verified firmware from its original branch using `-Release` and a new update number; otherwise USB recovery may be required.
 
 ## The signing key
 
@@ -63,8 +68,9 @@ The panel's maker states about 1,000,000 refreshes or 5 years, 0 to 50 °C, and 
 |---|---|
 | Small steps in a moving story | at most 40 a story, 160 an hour, 900 a day. After that, finished pictures only |
 | Length of a story | 90 seconds, 48 pictures |
-| A story on the glass | at least 90 seconds, four hours by default |
-| After a story of more than 8 small steps | one full refresh, so nothing stays behind |
+| A short story on the glass | the performance, a three-second closing beat, then Scripture; queued stories are spaced by at least 90 seconds |
+| Photographs, notes, cards and paged letters | selected hold time (four hours by default) |
+| After a story | a full Scripture refresh; other animated cards with more than 8 small steps get a settling full refresh |
 | Night | new stories wait for the morning, except one marked for the night |
 | Temperature | no small steps when the chip is below 18 °C or above 72 °C |
 | Music | a story borrows the glass for at most 8 minutes, then the song comes back |

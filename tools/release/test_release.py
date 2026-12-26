@@ -91,6 +91,24 @@ class ReleaseTests(unittest.TestCase):
         self.args.acceptance.write_text(json.dumps({**record, "physical_pass": False, "commissioning": True}))
         release.sign(self.args)
 
+    @patch("getpass.getpass", return_value="")
+    def test_supervised_trial_requires_explicit_mode_and_unverified_record(self, _password):
+        record = json.loads(self.args.acceptance.read_bytes())
+        trial = {**record, "physical_pass": False, "supervised_trial": True}
+        self.args.acceptance.write_text(json.dumps(trial))
+        with self.assertRaises(release.MigrationError):
+            release.sign(self.args)
+        self.args.supervised_trial = True
+        for changed in ({"owner_approved": False}, {"physical_pass": True}, {"commissioning": True},
+                        {"sequence": 74}, {"supervised_trial": False}, {"app_sha256": "bad"}):
+            self.args.acceptance.write_text(json.dumps({**trial, **changed}))
+            with self.assertRaises(release.MigrationError):
+                release.sign(self.args)
+            self.assertFalse(self.args.output.exists())
+        self.args.acceptance.write_text(json.dumps(trial))
+        release.sign(self.args)
+        self.assertEqual((self.args.output/"firmware-73.bin").read_bytes(), self.app)
+
     def test_modified_image_rejected(self):
         self.args.app.write_bytes(self.app[:-1] + b"x")
         with self.assertRaises(release.MigrationError):

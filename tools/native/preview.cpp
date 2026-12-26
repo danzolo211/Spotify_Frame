@@ -79,8 +79,7 @@ int main(int argc, char** argv) {
   while (readLine(input, label)) {
     std::string ref, message;
     if (!readLine(input, ref) || !readLine(input, message)) return 2;
-    // Notes and verse fixtures are UTF-8. The firmware converts Scripture on
-    // load, so run its actual conversion here before asking the renderer.
+    // Notes and verse fixtures stay UTF-8 until the real drawing boundary.
     if (label.rfind("note-", 0) == 0) {
       for (auto& ch : message) if (ch == '\f') ch = '\n';
 #ifdef GRACEFRAME_BASELINE
@@ -121,8 +120,13 @@ int main(int argc, char** argv) {
     }
 
     Verse verse;
+#ifdef GRACEFRAME_BASELINE
     verse.text = utf8ToLatin1(message.c_str());
     verse.ref = utf8ToLatin1(ref.c_str());
+#else
+    verse.text = message.c_str();
+    verse.ref = ref.c_str();
+#endif
     if (label.rfind("scene-", 0) == 0) {
       int scene = std::stoi(label.substr(6));
       if (!bgsLoad(scene, canvas.getBuffer())) return 2;

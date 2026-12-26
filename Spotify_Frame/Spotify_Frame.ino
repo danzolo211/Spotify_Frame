@@ -153,12 +153,12 @@ static int pickBgFor(const Verse& verse, bool night, const String& theme = "") {
   return bgsPickRandom(night);
 }
 
-static void showRandomVerse(const String& cat = "", int forceBg = -1) {
-  if (!assetsOk) return;
+static bool showRandomVerse(const String& cat = "", int forceBg = -1) {
+  if (!assetsOk) return false;
   int id = versesPickRandom(cat);
-  if (id < 0) return;
+  if (id < 0) return false;
   Verse v;
-  if (!versesGet(id, v)) return;
+  if (!versesGet(id, v) || !v.text.length()) return false;
   int bg = (forceBg >= 0 && bgFitsVerse(v, forceBg))
              ? forceBg : pickBgFor(v, isNightNow(), v.cat);
   renderVerse(v, bg);
@@ -168,6 +168,7 @@ static void showRandomVerse(const String& cat = "", int forceBg = -1) {
   app.bgId = bg;
   app.verseShownAt = millis();
   versesHistoryAdd(id);
+  return true;
 }
 
 static void showVerseById(int id, int forceBg = -1) {
@@ -192,11 +193,25 @@ static void showNoteScreen() {
 }
 
 // Whatever belongs on the glass when nothing else does.
+static void showScripture() {
+  if (showRandomVerse()) return;
+  // A missing/corrupt asset must not leave the most recent moment (or a
+  // damaged picture) on the glass. This public-domain verse is always available.
+  Verse fallback;
+  fallback.ref = "Psalm 23:2";
+  fallback.text = "He makes me lie down in green pastures; He leads me beside quiet waters.";
+  renderVerse(fallback, -1);
+  epdPush(PUSH_FULL);
+  app.mode = MODE_VERSE;
+  app.verseId = app.bgId = -1;
+  app.verseShownAt = millis();
+}
+
 void showIdle() {
   if (app.note.active) showNoteScreen();
   if (app.note.active) return;           // (a stored moment can turn out to be gone)
   if (app.quiet && stageNight()) return;
-  showRandomVerse();
+  showScripture();
 }
 
 // ------------------------------------------------------------ spotify
@@ -647,9 +662,10 @@ static void noteTick() {
       if (musicPlaybackActive()) {     // music is on: let Now Playing retake
         committedTrack = "";
         pendingTrack = "";
-      } else {
-        showIdle();
+        nextPollAt = millis();
       }
+      // A complete Scripture page is the fallback even if Spotify is slow.
+      showScripture();
     }
   }
 }
@@ -977,12 +993,13 @@ void loop() {
     delay(2);
     return;
   }
+  // Return an expired story before any network poll can delay the new page.
+  noteTick();
   processPending();
   spotifyTick();
   progressTick();
   lyricsTick();
   verseTick();
-  noteTick();
   specialTick();
   specialTimeout();
   quietTick();
