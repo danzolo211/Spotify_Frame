@@ -62,7 +62,7 @@ async function fillShelf(box) {
 function drawMake(play) {
   glass ??= new Glass(h('canvas', { 'aria-label': 'What the frame will show' })); ui = {}; const K = KINDS[kindNow()];
   const mode = (m, i, label) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(d.mode === m), onclick: () => { d.mode = m; drawMake(); } }, icon(i, 19), label);
-  ui.hint = h('div.hint', { 'aria-live': 'polite' }); ui.send = h('button.btn', { onclick: send }, 'Send'); ui.save = h('button.round', { 'aria-label': 'Save as an idea for later', title: 'Save for later', onclick: saveIdea }, icon('save'));
+  ui.hint = h('div.hint', { 'aria-live': 'polite' }); ui.send = h('button.btn', { onclick: send }, 'Send'); ui.save = h('button.round', { 'aria-label': 'Save as an idea for later', title: 'Save for later', onclick: () => still(saveIdea) }, icon('save'));
   ui.quiet = h('div.hint', { hidden: true }, h('span'), h('button.link', { onclick: () => { d.night = !d.night; paintSend(); keepDraft(); } }, 'Change')); const replay = h('button.round', { 'aria-label': 'Play it', onclick: () => film && glass.play(film) }, icon('play'));
   const body = d.mode === 'photo' ? photoTools() : d.mode === 'drawn' ? drawTools() : wordTools(K);
   const whens = [['now', 'Now'], ...(evening() > now() ? [['eve', 'Tonight, 9:30']] : []), ['morn', 'Tomorrow, 8:00'], ['pick', 'Choose']], cur = !d.at || d.at <= now() ? 'now' : d.at === evening() ? 'eve' : d.at === at(8, 0, 1) ? 'morn' : 'pick';
@@ -122,10 +122,10 @@ function drawTools() {
 const wordsOf = q => (q.mode === 'photo' ? q.caption : q.mode === 'drawn' ? '' : q.text).trim();
 // The picture on the screen may be a moment behind his last word. What goes is drawn
 // from what he wrote, never whatever was drawn last.
-async function fresh() { const q = request(); if (!q) return null; const r = await draw(q); return r.error || r.lost ? null : r.bytes; }
-async function send() {
-  if (send.busy) return; send.busy = true; ui.send.disabled = true; try { await sendNow(await fresh()); } finally { send.busy = false; paintSend(); }
-}
+async function fresh() { const q = request(); if (!q) return null; const r = await Promise.race([draw(q), new Promise(ok => setTimeout(ok, 20000, { error: true }))]); return r.error || r.lost ? null : r.bytes; }
+// The page holds still meanwhile: a tap on Photo would change what is being sent, and then be cleared away.
+async function still(work) { if (root.inert) return; root.inert = true; try { await work(); } finally { root.inert = false; paintSend(); } }
+const send = () => still(async () => sendNow(await fresh()));
 async function sendNow(reel) {
   if (!reel) { refresh(); return; }
   const was = d, id = newId(), kind = kindNow(), m = { id, k: kind, m: now(), x: wordsOf(d).slice(0, 600), ...(d.at > now() && { s: d.at }), h: d.hold, ...(d.night && { n: true }) }, i = { id, kind, text: m.x, ref: d.ref, made: m.m, s: m.s ?? 0, hold: d.hold, reel, meta: m, parts: 0 };
