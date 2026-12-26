@@ -27,7 +27,7 @@ Look first: `python -m http.server 8000`, then http://localhost:8000/demo/
 
 ## Changing the frame's program
 
-1. Edit `Spotify_Frame/`, then `tools/build_firmware.sh 2.2.1`. It downloads the exact tested compiler and libraries, and
+1. Edit `Spotify_Frame/`, then `tools/build_firmware.sh 2.2.2`. It downloads the exact tested compiler and libraries, and
    writes `firmware/`.
 2. Run the tests below.
 3. Try it on a frame over USB with `Install.ps1`.
