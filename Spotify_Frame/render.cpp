@@ -172,7 +172,9 @@ void renderVerse(const Verse& v, int bgId) {
   }
   uint16_t ink = bg.whiteInk ? PAPER : INK;
 
-  String text = v.text;
+  // Stored Scripture and phone APIs use UTF-8; the baked GFX fonts use Latin-1.
+  String text = utf8ToLatin1(v.text);
+  const String ref = utf8ToLatin1(v.ref);
   if (ADD_QUOTES && !text.startsWith("\"")) text = "\"" + text + "\"";
 
   const int zx = bg.zx + 6, zy = bg.zy, zw = bg.zw - 12, zh = bg.zh;
@@ -189,7 +191,7 @@ void renderVerse(const Verse& v, int bgId) {
     if (maxLines < 1) continue;
     if (maxLines > MAX_LINES) maxLines = MAX_LINES;
     int n = wrapText(text, f, zw, lines, maxLines);
-    if (n > 0 && verseLayoutFits(f, lines, n, v.ref, zw, zh)) {
+    if (n > 0 && verseLayoutFits(f, lines, n, ref, zw, zh)) {
       font = f; nLines = n; lineH = lh; break;
     }
   }
@@ -211,8 +213,8 @@ void renderVerse(const Verse& v, int bgId) {
 
   // reference with flourish
   int refY = top + nLines * lineH + 8 + (int)(SerifRefIt.yAdvance * 0.72);
-  uint16_t rw = textWidth(&SerifRefIt, v.ref);
-  drawCentered(&SerifRefIt, v.ref, cx, refY, ink);
+  uint16_t rw = textWidth(&SerifRefIt, ref);
+  drawCentered(&SerifRefIt, ref, cx, refY, ink);
   int ly = refY - 4;
   int leftEnd = cx - (int)rw / 2 - 14;
   int rightStart = cx + (int)rw / 2 + 14;
@@ -231,8 +233,10 @@ void renderVerse(const Verse& v, int bgId) {
 // Does this verse fit a text zone of (zw x zh) using the same font chain and
 // word-wrap the real renderer uses? (mirrors the loop in renderVerse). Lets the
 // firmware pair long verses only with roomy backgrounds instead of truncating.
-int renderVerseTypeSize(const String& text0, const String& ref, int zw, int zh) {
-  String text = text0;
+int renderVerseTypeSize(const String& text0, const String& ref0, int zw, int zh) {
+  // Measure the same converted glyphs that renderVerse actually draws.
+  String text = utf8ToLatin1(text0);
+  const String ref = utf8ToLatin1(ref0);
   if (ADD_QUOTES && !text.startsWith("\"")) text = "\"" + text + "\"";
   const int refBlock = SerifRefIt.yAdvance + 8;
   if (textWidth(&SerifRefIt, ref) > zw) return 0;
