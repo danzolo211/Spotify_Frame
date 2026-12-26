@@ -63,8 +63,9 @@ The panel's maker states about 1,000,000 refreshes or 5 years, 0 to 50 °C, and 
 |---|---|
 | Small steps in a moving story | at most 40 a story, 160 an hour, 900 a day. After that, finished pictures only |
 | Length of a story | 90 seconds, 48 pictures |
-| A story on the glass | at least 90 seconds, four hours by default |
-| After a story of more than 8 small steps | one full refresh, so nothing stays behind |
+| A short story on the glass | the performance, a three-second closing beat, then Scripture; queued stories are spaced by at least 90 seconds |
+| Photographs, notes, cards and paged letters | selected hold time (four hours by default) |
+| After a story | a full Scripture refresh; other animated cards with more than 8 small steps get a settling full refresh |
 | Night | new stories wait for the morning, except one marked for the night |
 | Temperature | no small steps when the chip is below 18 °C or above 72 °C |
 | Music | a story borrows the glass for at most 8 minutes, then the song comes back |

@@ -131,6 +131,7 @@ static const SpecialDate SPECIAL_DATES[] = {
 #define MOMENT_MUSIC_MS  480000UL  // with music playing, give it back after 8 minutes
 #define MOTION_PER_HOUR  160     // partial refreshes spent on stories, at most
 #define MOTION_PER_DAY   900
+#define STORY_REST_MS    3000    // brief final picture, then return to Scripture/music
 #define SETTLE_MS        12000   // after a story: one clean refresh of its last picture
 
 // ---------- e-paper wiring (ESP32-S3) ----------

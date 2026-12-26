@@ -29,6 +29,9 @@ static bool wantGrey = false, night = false, dark = false;
 // After it.
 static uint32_t settleAt = 0;
 static uint32_t turnAt = 0;             // the next page of a long letter
+static bool shortStory = false;         // not a photo, note, or paged letter
+static uint32_t nextMomentAt = 0;       // keep space between queued stories even after returning to Scripture
+static String recentStoryId;            // keep the physical heart button useful just after a story
 static uint32_t pairUntil = 0;
 static Mode pairedFrom = MODE_VERSE;
 static bool pairHis = false;
@@ -96,6 +99,7 @@ static void tellState() {
   d["quiet"][1] = settings.quietEnd;
   d["asleep"] = app.quiet;
   d["motion"] = stageFlags.motion;
+  d["story_return"] = true;
   d["grey"] = stageFlags.grey;
   d["night"] = stageFlags.night;
   d["memories"] = stageFlags.memories;
@@ -147,22 +151,39 @@ static void drawMoon() {
     for (int x = 0; x < MOON_BYTES; x++) c[(SCENE_MOON_Y + y) * REEL_STRIDE + SCENE_MOON_X + x] &= ~pgm_read_byte(s + y * MOON_BYTES + x);
 }
 
+// Cards are intended to be read at leisure, even when their arrival is animated.
+// A short story is a performance; leave a brief beat for its final picture.
+static bool restAsStory(const Moment& m, const Reel& r, bool arrivalOrReplay) {
+  if (!arrivalOrReplay || r.pages || r.count < 2) return false;
+  for (const char* card : {"photo", "tag", "press", "quiet", "postcard", "verse", "long", "drawn", "tree"})
+    if (!strcmp(m.kind, card)) return false;
+  return true;
+}
+
 static void finish() {
   playing = false;
   settleAt = 0;
   if (wantGrey && reel.grey) epdGrey(reel.grey);
-  else if (epdStepsSinceFull() > 8) settleAt = (millis() + SETTLE_MS) | 1;
+  else if (!shortStory && epdStepsSinceFull() > 8) settleAt = (millis() + SETTLE_MS) | 1;
   if (!playingId.length()) { reelClose(reel); return; }
 
   Moment* m = momentById(playingId.c_str());
   const uint32_t now = clockNow();
   app.note.since = millis();
+  if (shortStory) {
+    // The next full refresh will draw Scripture (or resume music), not re-ink
+    // the old story. Keep the final image visible for a few seconds, not hours.
+    app.note.until = (millis() + STORY_REST_MS) | 1;
+    nextMomentAt = (millis() + MOMENT_APART_S * 1000UL) | 1;
+    recentStoryId = playingId;
+  }
   if (reel.pages && reel.count > 1) turnAt = (millis() + reel.frame[0].holdCs * 10UL) | 1;
   else reelClose(reel);
   if (!m) return;
   const bool first = !m->shown;
   if (first) m->shown = now ? now : 1;   // 1: shown, but the clock was not set
-  m->until = now ? now + (int32_t)(app.note.until - millis()) / 1000 : 1;
+  // A completed short story is a keepsake, not a screen to restore after reboot.
+  m->until = shortStory ? 0 : (now ? now + (int32_t)(app.note.until - millis()) / 1000 : 1);
   if (m->plays < 255) m->plays++;
   momentsSave();
   if (first) {
@@ -231,6 +252,7 @@ static bool showMoment(Moment& m, bool move, uint16_t holdMin) {
     return false;
   }
   playingId = m.id;
+  shortStory = restAsStory(m, reel, move);
   night = false;
   app.note = NoteState();
   app.note.active = app.note.moment = true;
@@ -246,6 +268,7 @@ static bool showScene(const Scene& s, bool move, uint32_t forMs, bool grey = fal
   reelClose(reel);
   if (const char* why = reelOpen(reel, s.data, s.size)) { Serial.printf("stage: scene: %s\n", why); return false; }
   playingId = "";
+  shortStory = false;
   sceneUntil = forMs == FOREVER ? 0 : (millis() + forMs) | 1;
   app.mode = MODE_SCENE;
   return start(move, grey);
@@ -254,6 +277,11 @@ static bool showScene(const Scene& s, bool move, uint32_t forMs, bool grey = fal
 void stageShowNote() {
   Moment* m = momentById(app.note.id.c_str());
   if (playing || !m) { if (!m) app.note.active = false; return; }
+  if (shortStory || (app.note.until && (int32_t)(millis() - app.note.until) >= 0)) {
+    stagePutAway();
+    app.note.active = false;
+    return;
+  }
   const uint32_t until = app.note.until, since = app.note.since;
   const uint32_t left = until ? max<int32_t>(until - millis(), 60000) : 3600000;
   if (!showMoment(*m, false, left / 60000)) { app.note.active = false; return; }
@@ -262,6 +290,8 @@ void stageShowNote() {
 
 void stagePutAway() {
   turnAt = settleAt = 0;
+  shortStory = false;
+  stateWanted = true;
   if (!playing) reelClose(reel);
   Moment* m = app.note.moment ? momentById(app.note.id.c_str()) : nullptr;
   if (m && m->until) { m->until = 0; momentsSave(); }
@@ -326,11 +356,15 @@ void stagePair(bool his) {
 
 // ------------------------------------------------------------------- the button
 static void stampHeart() {
-  Moment* m = app.note.active && app.note.moment ? momentById(app.note.id.c_str()) : nullptr;
+  const bool activeMoment = app.note.active && app.note.moment && app.mode == MODE_NOTE;
+  Moment* m = activeMoment ? momentById(app.note.id.c_str()) : nullptr;
+  if (!m && app.mode == MODE_VERSE && nextMomentAt && (int32_t)(millis() - nextMomentAt) < 0)
+    m = momentById(recentStoryId.c_str());
   if (!m || playing) return;
   const bool had = m->flags & M_HEART;
   m->flags |= M_HEART | M_SEEN;
   if (!had) { momentsSave(); tell("heart", m->id, "on", 1); pushKnock(PUSH_HIM); }
+  if (!activeMoment) return;   // acknowledge a just-finished story without drawing over Scripture
   // A small heart in the corner says "it knows".
   static const uint16_t H[13] = {0x3C78, 0x7EFC, 0xFFFE, 0xFFFE, 0xFFFE, 0xFFFE, 0x7FFC, 0x3FF8, 0x1FF0, 0x0FE0, 0x07C0, 0x0380, 0x0100};
   canvas.fillRect(368, 276, 24, 20, dark ? 1 : 0);
@@ -498,6 +532,9 @@ void stageBegin() {
 
 bool stageTick(bool musicOn) {
   if (playing) { step(); if (playing) return true; }
+  // Let the main loop replace a finished story before polling mail.
+  if (shortStory && app.mode == MODE_NOTE && app.note.active &&
+      (int32_t)(millis() - app.note.until) >= 0) return false;
   mailTick();
   buttonTick();
   if (playing) return true;
@@ -545,6 +582,11 @@ bool stageTick(bool musicOn) {
   if (millis() - looked < 500) return false;
   looked = millis();
   if (app.pending.newNote) return false;
+  if (nextMomentAt) {
+    if ((int32_t)(millis() - nextMomentAt) < 0) return false;
+    nextMomentAt = 0;
+    recentStoryId = "";
+  }
   if (moment && millis() - app.note.since < MOMENT_APART_S * 1000UL) return false;
   if (Moment* m = momentsDue(now, app.quiet)) {
     if (app.note.active) stagePutAway();
@@ -568,6 +610,7 @@ bool stageBench(const uint8_t* data, size_t size, bool move, bool grey) {
 
 void stageReport(JsonDocument& d) {
   d["motion"] = stageFlags.motion;
+  d["story_return"] = true;
   d["grey"] = stageFlags.grey;
   d["night"] = stageFlags.night;
   d["memories"] = stageFlags.memories;

@@ -44,6 +44,7 @@ function notes(r) {
   if (r.dropped?.length) return say(`The frame has no ink for ${[...new Set(r.dropped)].slice(0, 5).join(' ')}, so it will leave that out. Hearts work.`);
   if (next) return say('This could be ', false, link('\u201c' + KINDS[next].title + '\u201d', next));
   if (empty()) return say(d.mode === 'words' ? 'An example, until you write your own.' : ''); const s = film && seconds(film);
+  if (returnsAfterStory()) return say('The frame returns to its usual display after the story.');
   say(film.pages ? `${film.frames.length} pages. She can turn them too.` : film.frames.length > 1 && s > 3 ? `Plays for about ${s} seconds, then rests like this.` : 'Appears just like this.');
 }
 function pick(k) { d.kind = k; if (d.mode !== 'words') d.mode = 'words'; if (k === 'goodnight' && !d.at) { const t = evening(); if (t > now()) d.at = t; d.night = true; } drawMake(true); }
@@ -51,8 +52,9 @@ const at = (h, m = 0, days = 0) => { const t = new Date(); t.setDate(t.getDate()
 const evening = () => at(21, 30), inQuiet = t => { if (!frame?.quiet) return false; const [a, b] = frame.quiet, H = new Date(t * 1000).getHours(); return a !== b && (a < b ? H >= a && H < b : H >= a || H < b); };
 const clock = H => new Date(2020, 0, 1, H).toLocaleTimeString([], { hour: 'numeric' });
 
+const returnsAfterStory = () => !!(frame?.story_return && KINDS[kindNow()]?.moves);
 function paintSend() {
-  if (!ui.send) return; const none = empty(); ui.send.disabled = none || lost || !reel; ui.save.disabled = none; ui.send.replaceChildren(d.at > now() ? 'Send for ' + when(d.at) : 'Send');
+  if (!ui.send) return; if (ui.duration) ui.duration.hidden = returnsAfterStory(); const none = empty(); ui.send.disabled = none || lost || !reel; ui.save.disabled = none; ui.send.replaceChildren(d.at > now() ? 'Send for ' + when(d.at) : 'Send');
   const t = Math.max(d.at, now()), q = inQuiet(t); ui.quiet.hidden = !q; if (q) ui.quiet.firstChild.replaceChildren(d.night ? 'It will show even though the frame is resting.' : `The frame rests until ${clock(frame.quiet[1])}. This will wait for morning.`);
 }
 const thumbs = new Map();
@@ -70,7 +72,7 @@ function drawMake(play) {
   const whenBox = choice('When', cur, whens, k => { picker.hidden = k !== 'pick'; d.at = { now: 0, eve: evening(), morn: at(8, 0, 1) }[k] ?? d.at; if (k === 'pick') { d.at = at(new Date().getHours() + 1, 0, 0); picker.value = local(d.at); picker.focus(); } refresh(); });
   root.replaceChildren(shell(h('div.col.wide', {}, h('div.hang', {}, h('div.frame', {}, h('div.mat', {}, glass.c)), h('div.under', {}, h('p', { style: 'font:400 20px var(--serif)' }, K.title), h('div.btns', {}, replay))),
     h('div.card', { style: 'margin-top:2px' }, h('div.modes', { role: 'radiogroup', 'aria-label': 'What to send' }, mode('words', 'make', 'Words'), mode('photo', 'photo', 'Photo'), mode('drawn', 'draw', 'Draw')), body, ui.hint, h('span.label', {}, 'When'), whenBox, picker, ui.quiet,
-      h('details', {}, h('summary.label', {}, 'How long it stays'), choice('How long it stays', d.hold, [[60, 'An hour'], [240, 'A few hours'], [1440, 'All day']], v => { d.hold = v; keepDraft(); })), h('div.send', {}, ui.save, ui.send)))));
+      ui.duration = h('details', {}, h('summary.label', {}, 'How long it stays'), choice('How long it stays', d.hold, [[60, 'An hour'], [240, 'A few hours'], [1440, 'All day']], v => { d.hold = v; keepDraft(); })), h('div.send', {}, ui.save, ui.send)))));
   refresh(play);
 }
 const local = t => { const x = new Date(t * 1000); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
@@ -150,7 +152,7 @@ async function heard({ json: e }) {
     for (const x of items) { const l = L.get(x.id); if (l) { const was = JSON.stringify([x.got, x.shown, x.heart]); x.got ||= e.t; if (l.d) x.shown = l.d; x.heart = !!l.h; if (JSON.stringify([x.got, x.shown, x.heart]) !== was) await store.put(x); } else if (!settled(x) && x.posted && e.t > x.posted + 240) { x.posted = 0; x.parts = 0; } }
     // Sent from another phone, or before this one was set up.
     for (const l of e.list) if (l.d && !items.some(x => x.id === l.i)) { const x = { id: l.i, kind: KINDS[l.k] ? l.k : 'tag', text: l.x ?? '', made: l.m, shown: l.d, got: l.d, heart: !!l.h }; items.push(x); await store.put(x); } flush(); }
-  topLine(); if (tab === 'sent') drawSent(); if (tab === 'frame') drawFrame();
+  topLine(); if (tab === 'make') paintSend(); if (tab === 'sent') drawSent(); if (tab === 'frame') drawFrame();
 }
 let heardAt = 0;
 const WHY = { storage: 'The frame is full. Removing a few old ones will make room.', clock: 'The frame does not know the time yet.' };

@@ -7,7 +7,7 @@ import { Frame, closeAll, EPOCH } from './frame.mjs';
 import { song } from './world.mjs';
 import { Line, pack, unpack, newId } from '../studio/line.js';
 import { encode, decode } from '../studio/reel.js';
-import { make } from '../studio/stories.js';
+import { make, STORIES } from '../studio/stories.js';
 import { makeCard } from '../studio/cards.js';
 import { Ink } from '../studio/ink.js';
 
@@ -30,15 +30,50 @@ async function up({ motion = true, grey = false, epoch = EPOCH, ...o } = {}) {
 }
 const mode = async f => (await f.status).mode;
 async function same(f, bits, what) { const g = await f.glass(), a = Ink.unpack(bits).px; let bad = 0; for (let i = 0; i < a.length; i++) if ((g.px[i] ? 1 : 0) !== a[i]) bad++; assert.equal(bad, 0, `${what ?? 'the glass'} differs in ${bad} pixels`); return g; }
+async function scripture(f) {
+  const s = await f.status;
+  assert.equal(s.mode, 'verse');
+  assert.ok(s.verse?.text, 'no verse selected');
+  const screen = (await f.web('GET', '/api/screen')).body;
+  assert.equal(screen.length, 15000);
+  assert.ok(screen.some(x => x !== 0) && screen.some(x => x !== 255), 'blank screen');
+  await same(f, screen, 'Scripture and its phone mirror');
+}
+function refreshMatches(r, bits) {
+  if (!r.glass) return false;
+  const pixels = Buffer.from(r.glass, 'base64');
+  const expected = Ink.unpack(bits).px;
+  for (let i = 0; i < expected.length; i++) if (+!!(pixels[i >> 2] >> (6 - (i & 3) * 2) & 3) !== expected[i]) return false;
+  return true;
+}
 async function done(f) { const g = await f.glass(); assert.equal(g.ghosts, 0); assert.equal(g.overlaps, 0); assert.deepEqual(f.events.filter(e => /timeout|unknown|watchdog|refused/.test(e.ev)), []); assert.deepEqual(f.world.unknown, []); await f.stop(); return g; }
 
 test('sent, received, played, shown, and said so truthfully', async () => {
   const [f, p] = await up(), id = await p.send('hello', reels.hello); await p.read(); assert.ok(!p.has('got', id), 'claimed to have it before it did');
   await f.record(); await f.run(22000); await p.read(); assert.ok(p.has('got', id)); await f.run(30000); await p.read(); assert.ok(p.has('shown', id));
   const parts = f.refreshes.filter(r => r.kind === 'part'); assert.ok(parts.length >= 8, 'it did not move'); assert.equal(f.refreshes.filter(r => r.lying).length, 0);
-  await same(f, await lastOf(reels.hello)); assert.equal(await mode(f), 'note'); await done(f);
+  const final = await lastOf(reels.hello), last = f.refreshes.findLastIndex(r => refreshMatches(r, final));
+  assert.ok(last >= 0, 'the finished story never reached the glass');
+  const clean = f.refreshes.slice(last + 1).find(r => r.kind === 'full');
+  assert.ok(clean && clean.at - f.refreshes[last].at < 12000, 'Scripture did not return promptly');
+  await scripture(f); await done(f);
 });
-test('with motion off it simply appears, once', async () => { const [f, p] = await up({ motion: false }); await f.record(); await p.send('kiss', reels.kiss); await f.run(40000); assert.deepEqual(f.refreshes.map(r => r.kind), ['full']); await same(f, await lastOf(reels.kiss)); await done(f); });
+for (const [kind, story] of Object.entries(STORIES)) test('Scripture returns after ' + kind, async () => {
+  const [f, p] = await up(), reel = await encode(make(kind, { text: story.sample }));
+  await f.record(); const id = await p.send(kind, reel, { h: 1440 }); await f.run(120000); await p.read();
+  assert.ok(p.has('shown', id));
+  const final = await lastOf(reel), last = f.refreshes.findLastIndex(r => refreshMatches(r, final));
+  assert.ok(last >= 0, 'the finished picture never reached the glass');
+  const clean = f.refreshes.slice(last + 1).find(r => r.kind === 'full');
+  assert.ok(clean && clean.at - f.refreshes[last].at < 12000, 'Scripture did not return promptly');
+  await scripture(f); await done(f);
+});
+test('with motion off, the finished picture briefly appears then Scripture returns', async () => {
+  const [f, p] = await up({ motion: false }); await f.record(); await p.send('kiss', reels.kiss); await f.run(40000);
+  assert.deepEqual(f.refreshes.map(r => r.kind), ['full', 'full']);
+  assert.ok(refreshMatches(f.refreshes[0], await lastOf(reels.kiss)));
+  await scripture(f); await done(f);
+});
 test('several at once take turns, in order', async () => {
   const [f, p] = await up(), ids = []; for (const k of ['hello', 'kiss', 'hello']) { ids.push(await p.send(k, reels[k])); await f.run(1000); }
   await f.run(400000); await p.read(); const shown = p.events.filter(e => e.e === 'shown'); assert.deepEqual(shown.map(e => e.i), ids); for (let i = 1; i < 3; i++) assert.ok(shown[i].d - shown[i - 1].d >= 80); await done(f);
@@ -55,8 +90,8 @@ test('at night it waits for morning, unless it is a goodnight', async () => {
 });
 test('sent while the frame was unplugged', async () => { const [f, p] = await up(); await f.cut(1000); const id = await p.send('kiss', reels.kiss); f.elapsed += 5 * 3600000; await f.start(); await f.run(60000); await p.read(); assert.ok(p.has('shown', id)); await done(f); });
 test('power cut in the middle of a story, then again while it rests', async () => {
-  const [f, p] = await up(), id = await p.send('hello', reels.hello); await f.run(19000); await f.cut(); await f.start(); await f.run(60000); await p.read(); assert.ok(p.has('shown', id)); await same(f, await lastOf(reels.hello));
-  await f.cut(); await f.start(); await f.record(); await f.run(40000); await same(f, await lastOf(reels.hello), 'after the second cut'); assert.equal(f.refreshes.filter(r => r.kind === 'part').length, 0, 'it should come back without a performance'); await done(f);
+  const [f, p] = await up(), id = await p.send('hello', reels.hello); await f.run(19000); await f.cut(); await f.start(); await f.run(60000); await p.read(); assert.ok(p.has('shown', id)); await scripture(f);
+  await f.cut(); await f.start(); await f.record(); await f.run(40000); await scripture(f); assert.equal(f.refreshes.filter(r => r.kind === 'part').length, 0, 'it should come back without a performance'); await done(f);
 });
 test('the same moment twice is shown once', async () => { const [f, p] = await up(), id = newId(); await p.send('kiss', reels.kiss, { id }); await f.run(60000); await p.send('kiss', reels.kiss, { id }); await f.run(120000); await p.read(); assert.equal((await f.web('GET', '/api/stage')).json.moments, 1); await done(f); });
 test('half of it arrives, the rest hours later', async () => {
@@ -64,17 +99,24 @@ test('half of it arrives, the rest hours later', async () => {
   await assert.rejects(p.line.sendItem(item)); await f.run(1800000); await f.cut(); await f.start(); await f.run(60000); p.line.fetch = send; await p.line.sendItem(item, { from: 2 }); await f.run(60000); await p.read(); assert.ok(p.has('shown', id)); await done(f);
 });
 test('a heart from the app, a heart from the button, a replay', async () => {
-  const [f, p] = await up(), id = await p.send('kiss', reels.kiss); await f.run(60000); await p.tell({ c: 'heart', i: id, on: true }); await f.run(20000); await p.read(); assert.ok(p.has('heart', id)); await p.tell({ c: 'heart', i: id, on: false }); await f.run(20000);
-  const press = async ms => { await f.set({ pin: { 0: 0 } }); await f.run(ms); await f.set({ pin: { 0: 1 } }); await f.run(1500); }; p.events = []; await press(1500); await f.run(6000); await p.read(); assert.equal(p.events.findLast(e => e.e === 'heart').on, 1); const g = await f.glass(); assert.ok(g.px[285 * 400 + 381], 'no heart on the glass');
+  const [f, p] = await up(), id = await p.send('kiss', reels.kiss); await f.run(35000); await p.tell({ c: 'heart', i: id, on: true }); await f.run(15000); await p.read(); assert.ok(p.has('heart', id)); await p.tell({ c: 'heart', i: id, on: false }); await f.run(20000);
+  const press = async ms => { await f.set({ pin: { 0: 0 } }); await f.run(ms); await f.set({ pin: { 0: 1 } }); await f.run(1500); }; p.events = []; await press(1500); await f.run(6000); await p.read(); assert.equal(p.events.findLast(e => e.e === 'heart').on, 1); await scripture(f);
   await f.record(); await press(200); await f.run(25000); assert.ok(f.refreshes.filter(r => r.kind === 'part').length > 5, 'no replay'); await done(f);
 });
 test('take it back before she sees it; too late after', async () => { const [f, p] = await up(), id = await p.send('hello', reels.hello, { s: f.time() + 7200 }); await f.run(30000); await p.tell({ c: 'cancel', i: id }); await f.run(30000); await p.read(); assert.ok(p.has('gone', id)); await f.run(7200000); await p.read(); assert.ok(!p.has('shown', id)); const b = await p.send('kiss', reels.kiss); await f.run(60000); await p.tell({ c: 'cancel', i: b }); await f.run(30000); p.events = p.events.slice(-3); await p.read(); assert.ok(p.has('shown', b)); assert.ok(!p.has('gone', b)); await done(f); });
 test('she can fetch what she has seen, and nothing she has not', async () => { const [f, p] = await up(), a = await p.send('kiss', reels.kiss), b = await p.send('hello', reels.hello, { s: f.time() + 9000 }); await f.run(60000); await p.tell({ c: 'fetch', i: [a, b] }); await f.run(40000); await p.read(); assert.deepEqual(p.items.map(i => i.meta.id), [a, a], 'once by itself when it was shown, once when asked for'); for (const i of p.items) assert.deepEqual(Buffer.from(i.reel), Buffer.from(reels.kiss)); await done(f); });
-test('during a song it shows, then gives the music back', async () => { const [f, p] = await up(); f.world.spotify.play(song('m', 'A Very Long Song', 3600000), t(f)); await f.run(20000); assert.equal(await mode(f), 'spotify'); await p.send('kiss', reels.kiss); await f.run(60000); assert.equal(await mode(f), 'note'); await f.run(500000); assert.equal(await mode(f), 'spotify'); assert.equal((await f.status).track.title, 'A Very Long Song'); await done(f); });
+test('during a song it shows, then gives the music back', async () => { const [f, p] = await up(); f.world.spotify.play(song('m', 'A Very Long Song', 3600000), t(f)); await f.run(20000); assert.equal(await mode(f), 'spotify'); await f.record(); await p.send('kiss', reels.kiss); await f.run(60000); await f.run(20000); assert.equal(await mode(f), 'spotify'); assert.equal((await f.status).track.title, 'A Very Long Song'); await done(f); });
 test('a long letter turns its own pages', async () => { const [f, p] = await up({ motion: false }), d = await decode(reels.long); await f.record(); await p.send('long', reels.long); await f.run(30000 + d.frames.length * 62000); const n = f.refreshes.filter(r => r.kind === 'full').length; assert.ok(n >= d.frames.length && n <= d.frames.length + 6, n + ' pages'); await done(f); });
 test('four tones when allowed, then a clean page after', async () => {
   const [f, p] = await up({ motion: false, grey: true }); const film = make('hello', { text: 'grey' }); film.grey = new Uint8Array(30000).map((_, i) => [0, 85, 170, 255][i >> 6 & 3]); await p.send('photo', await encode(film)); await f.run(40000); let g = await f.glass(); assert.equal(g.greys, 1); const raw = film.grey; for (let i = 0; i < 120000; i += 7) assert.equal(g.px[i], raw[i >> 2] >> (6 - (i & 3) * 2) & 3);
-  await p.send('kiss', reels.kiss); await f.run(200000); await same(f, await lastOf(reels.kiss)); await done(f);
+  await p.send('kiss', reels.kiss); await f.run(200000); await scripture(f); await done(f);
+});
+test('a written card keeps the selected duration, then Scripture returns', async () => {
+  const [f, p] = await up({ motion: false }); const card = await encode(makeCard('tag', { text: 'Thinking of you' }));
+  await p.send('tag', card, { h: 60 }); await f.run(120000);
+  assert.equal(await mode(f), 'note');
+  await same(f, await lastOf(card));
+  await f.run(3600000); await scripture(f); await done(f);
 });
 test('strangers, vandals and nonsense are ignored', async () => {
   const [f, p] = await up(), topic = p.line.out.topic, R = f.world.relay, other = await Phone.on(f, randomBytes(32).toString('base64url')); other.line.out.topic = topic; await other.send('hello', reels.hello);
