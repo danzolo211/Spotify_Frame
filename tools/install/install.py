@@ -572,7 +572,9 @@ def put_online(folder, sequence):
         with tempfile.TemporaryDirectory(dir=HOME) as folder_:
             index = {"GIT_INDEX_FILE": str(Path(folder_) / "index")}
             git("read-tree", parent, **index)
-            git("rm", "-q", "-r", "--cached", "--ignore-unmatch", "ota", **index)
+            # This private index is based on remote main, not the checked-out branch.
+            # Force removal only from that index; neither local files nor the real index change.
+            git("rm", "-q", "-f", "-r", "--cached", "--ignore-unmatch", "ota", **index)
             for file in sorted(folder.iterdir()):
                 blob = git("hash-object", "-w", "--no-filters", file)
                 git("update-index", "--add", "--cacheinfo", f"100644,{blob},ota/{file.name}", **index)

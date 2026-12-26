@@ -105,6 +105,56 @@ class TrialReleaseTests(Quiet):
         self.offer.assert_not_called()
 
 
+class PublishTests(Quiet):
+    def test_publish_from_branch_behind_live_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            origin, repo, signed = (root / name for name in ("origin", "repo", "signed"))
+            def git(*args, cwd=repo):
+                return subprocess.run(["git", *map(str, args)], cwd=cwd, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+            git("init", "--bare", "--initial-branch=main", origin, cwd=root)
+            git("clone", origin, repo, cwd=root)
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            ota = repo / "ota"
+            ota.mkdir()
+            (ota / "manifest.txt").write_text("graceframe-s3-16m-ota-v1\n5\n")
+            (ota / "manifest.sig").write_bytes(b"signature-5")
+            (ota / "firmware-5.bin").write_bytes(b"old firmware")
+            git("add", ".")
+            git("commit", "-m", "Sequence 5")
+            git("branch", "feature")
+            (ota / "manifest.txt").write_text("graceframe-s3-16m-ota-v1\n6\n")
+            (ota / "manifest.sig").write_bytes(b"signature-6")
+            (ota / "firmware-5.bin").rename(ota / "firmware-6.bin")
+            (repo / "site.txt").write_text("latest site")
+            git("add", "-A")
+            git("commit", "-m", "Sequence 6")
+            git("push", "origin", "main")
+            git("checkout", "feature")
+            (repo / "local.txt").write_text("local staged work")
+            git("add", "local.txt")
+            before = (git("rev-parse", "HEAD"), git("status", "--porcelain"),
+                      git("write-tree"), (ota / "manifest.txt").read_bytes(),
+                      (ota / "manifest.sig").read_bytes())
+            signed.mkdir()
+            (signed / "manifest.txt").write_bytes(b"graceframe-s3-16m-ota-v1\n7\n")
+            (signed / "manifest.sig").write_bytes(b"signature-7")
+            (signed / "firmware-7.bin").write_bytes(b"new firmware")
+            with patch.object(install, "ROOT", repo), patch.object(install, "HOME", root):
+                install.put_online(signed, 7)
+            self.assertEqual(git("ls-tree", "-r", "--name-only", "main", "ota", cwd=origin).splitlines(),
+                             ["ota/firmware-7.bin", "ota/manifest.sig", "ota/manifest.txt"])
+            self.assertEqual(git("show", "main:ota/manifest.sig", cwd=origin), "signature-7")
+            self.assertEqual(git("show", "main:ota/manifest.txt", cwd=origin), "graceframe-s3-16m-ota-v1\n7")
+            self.assertEqual(git("show", "main:site.txt", cwd=origin), "latest site")
+            self.assertEqual(before, (git("rev-parse", "HEAD"), git("status", "--porcelain"),
+                                      git("write-tree"), (ota / "manifest.txt").read_bytes(),
+                                      (ota / "manifest.sig").read_bytes()))
+            self.assertEqual(git("branch", "--show-current"), "feature")
+
+
 class LookTests(Quiet):
     def look(self, data, private=PRIVATE, answers=()):
         with patch("builtins.input", side_effect=list(answers)):
