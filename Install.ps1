@@ -6,10 +6,11 @@
 #
 #   -Check    look and back up, change nothing     -Undo     return to the earlier program
 #   -Restore  put back every byte of a backup      -Release  sign an update and put it online
+#   -TrialRelease  offer an explicitly unverified build while beside the frame
 #   -KeyBackup, -KeyRestore   the signing key, to and from a password manager
 [CmdletBinding()]
 param(
-  [switch] $Prepare, [switch] $Check, [switch] $Tour, [switch] $Undo, [switch] $Restore, [switch] $Release,
+  [switch] $Prepare, [switch] $Check, [switch] $Tour, [switch] $Undo, [switch] $Restore, [switch] $Release, [switch] $TrialRelease,
   [switch] $KeyBackup, [switch] $KeyRestore,
   [string] $Port, [string] $Secrets, [string] $Backup, [string] $Address, [switch] $ByHand
 )
@@ -23,7 +24,7 @@ $have = Join-Path $tools 'requirements.txt'
 
 function Stop-Kindly([string] $text) { Write-Host "`nStopped. $text" -ForegroundColor Red; exit 1 }
 
-$action = @('Prepare','Check','Tour','Undo','Restore','Release','KeyBackup','KeyRestore') | Where-Object { (Get-Variable $_ -ValueOnly) }
+$action = @('Prepare','Check','Tour','Undo','Restore','Release','TrialRelease','KeyBackup','KeyRestore') | Where-Object { (Get-Variable $_ -ValueOnly) }
 if (@($action).Count -gt 1) { Stop-Kindly 'Choose one thing at a time.' }
 $action = if ($action) { "$action".ToLowerInvariant() } else { 'install' }
 

@@ -41,6 +41,11 @@ Spotify too if it worked before, it goes back by itself and won't try that numbe
 
 **From far away**, your own app shows under **Frame** which version and update number the frame runs.
 
+
+### A supervised OTA trial before physical verification
+
+Use `powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -TrialRelease` only beside the frame on the same Wi-Fi, with the original laptop and installation record. It checks the frame identity and OTA status, requires typing `TRIAL`, and signs an explicit unverified-trial record, not a physical pass. The existing signed update channel is used. Open the frame's Settings and check for updates. Verify the actual display, messaging and restart before considering the candidate accepted. Automatic rollback detects boot/connectivity failures, not visual quality. If a visually bad trial leaves the frame online, re-offer the previously verified firmware from its original branch using `-Release` and a new update number; otherwise USB recovery may be required.
+
 ## The signing key
 
 It lives in `%LOCALAPPDATA%\GraceFrame\Maintenance` on your laptop, and its password opens only in your Windows account.
