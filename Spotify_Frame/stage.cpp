@@ -240,7 +240,7 @@ static void step() {
 #endif
 }
 
-static bool showMoment(Moment& m, bool move, uint16_t holdMin) {
+static bool showMoment(Moment& m, bool move, uint16_t holdMin, bool restoring = false) {
   reelClose(reel);
   if (const char* why = momentsOpenReel(m.id, reel)) {
     // It was sound when it arrived, so the file is gone or damaged. Do not try forever.
@@ -250,6 +250,14 @@ static bool showMoment(Moment& m, bool move, uint16_t holdMin) {
     tell("refused", id, nullptr, 0, why);
     momentsRemove(id);
     return false;
+  }
+  if (restoring && restAsStory(m, reel, true)) {
+    // 2.2.1 could persist a completed animation with a many-hour hold.
+    // After updating, keep the keepsake but do not resurrect that display.
+    m.until = 0;
+    momentsSave();
+    reelClose(reel);
+    return true;
   }
   playingId = m.id;
   shortStory = restAsStory(m, reel, move);
@@ -575,7 +583,7 @@ bool stageTick(bool musicOn) {
     restored = true;
     Moment* m = nullptr;
     for (int i = 0; i < momentsCount(); i++) if (momentAt(i)->shown && momentAt(i)->until > now) m = momentAt(i);
-    if (m && !app.note.active && app.mode == MODE_VERSE && !musicOn) { showMoment(*m, false, (m->until - now) / 60 + 1); return playing; }
+    if (m && !app.note.active && app.mode == MODE_VERSE && !musicOn) { showMoment(*m, false, (m->until - now) / 60 + 1, true); return playing; }
   }
 
   static uint32_t looked = 0;

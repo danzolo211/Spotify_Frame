@@ -93,6 +93,20 @@ test('power cut in the middle of a story, then again while it rests', async () =
   const [f, p] = await up(), id = await p.send('hello', reels.hello); await f.run(19000); await f.cut(); await f.start(); await f.run(60000); await p.read(); assert.ok(p.has('shown', id)); await scripture(f);
   await f.cut(); await f.start(); await f.record(); await f.run(40000); await scripture(f); assert.equal(f.refreshes.filter(r => r.kind === 'part').length, 0, 'it should come back without a performance'); await done(f);
 });
+test('upgrading from an old story hold does not restore it', async () => {
+  const [f, p] = await up({ motion: false }), id = await p.send('kiss', reels.kiss);
+  await f.run(60000); await p.read(); assert.ok(p.has('shown', id)); await f.cut();
+  // Recreate the 2.2.1 persisted row: completed story with a 4-hour hold.
+  const path = f.dir + '/fs/gf/table', table = readFileSync(path);
+  assert.equal(table.toString('ascii', 0, 4), 'GFM1');
+  assert.equal(table.readUInt16LE(6), 1);
+  table.writeUInt32LE(f.time() + 14400, 12 + 36); // Moment.until
+  let sum = 2166136261; for (const b of table.subarray(12)) sum = Math.imul(sum ^ b, 16777619) >>> 0;
+  table.writeUInt32LE(sum, 8); writeFileSync(path, table);
+  await f.start(); await f.record(); await f.run(60000); await scripture(f);
+  assert.equal((await f.web('GET', '/api/stage')).json.moments, 1, 'keepsake must survive');
+  assert.equal(f.refreshes.filter(r => r.kind === 'part').length, 0); await done(f);
+});
 test('the same moment twice is shown once', async () => { const [f, p] = await up(), id = newId(); await p.send('kiss', reels.kiss, { id }); await f.run(60000); await p.send('kiss', reels.kiss, { id }); await f.run(120000); await p.read(); assert.equal((await f.web('GET', '/api/stage')).json.moments, 1); await done(f); });
 test('half of it arrives, the rest hours later', async () => {
   const [f, p] = await up(), id = newId(), item = pack({ id, k: 'kiss', m: f.time(), x: '' }, reels.kiss), send = p.line.fetch; let n = 0; p.line.fetch = (u, o) => ++n > 2 ? Promise.reject(Error('offline')) : send(u, o);
