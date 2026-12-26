@@ -7,5 +7,6 @@ studio/** text eol=lf
 send/** text eol=lf
 keep/** text eol=lf
 studio/fonts/** binary
+studio/vendor/*.bin binary
 *.png binary
 *.woff2 binary

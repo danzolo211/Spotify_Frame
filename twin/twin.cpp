@@ -68,23 +68,25 @@ size_t SerialT::write(uint8_t c) { static std::string l; if (c == '\n') { if (sa
 
 // ------------------------------------------------------------- the glass
 // SSD1683, as far as this firmware drives it. It keeps the two RAM banks exactly
-// as written, so a refresh whose "previous" bank does not match what is really on
-// the glass is caught: on the real panel that is a ghost.
+// as written, and swaps them after every partial refresh as the real one does (seen
+// on the glass, December 2026). So a refresh whose "previous" bank does not match what is really on
+// the glass is caught: on the real panel that is a ghost. The one lie allowed is the
+// story's own: wiping to white, once more, a spot that is white already.
 static struct Panel {
-  uint8_t cur[15000], prev[15000], glass[120000]; uint8_t cmd = 0; std::vector<uint8_t> arg; bool dc = 1; int x0 = 0, x1 = 49, y0 = 0, y1 = 299, x = 0, y = 0; uint64_t busy = 0; bool power = false, lut = false, awake = false; uint8_t ctl = 0, ctl21 = 0; uint32_t full = 0, part = 0, grey = 0, ghosts = 0, partsSinceFull = 0, maxParts = 0, overlaps = 0; std::vector<uint8_t> lutData; uint64_t lastRefresh = 0; bool rec = false;
+  uint8_t bank[2][15000], glass[120000]; int top = 0; uint8_t cmd = 0; std::vector<uint8_t> arg; bool dc = 1; int x0 = 0, x1 = 49, y0 = 0, y1 = 299, x = 0, y = 0; uint64_t busy = 0; bool power = false, lut = false, awake = false; uint8_t ctl = 0, ctl21 = 0; uint32_t full = 0, part = 0, grey = 0, ghosts = 0, partsSinceFull = 0, maxParts = 0, overlaps = 0; std::vector<uint8_t> lutData; uint64_t lastRefresh = 0; bool rec = false;
   void byte(uint8_t b) {
     if (now_us < busy) overlaps++;                       // talking to a busy controller
-    if (!dc) { cmd = b; arg.clear(); if (b == 0x12) { x0 = 0; x1 = 49; y0 = 0; y1 = 299; lut = false; power = false; busy = now_us + 2000; } else if (b == 0x20) update(); else if (b == 0x32) lutData.clear(); return; }
-    if (cmd == 0x24 || cmd == 0x26) { if (x <= 49 && y <= 299) (cmd == 0x24 ? cur : prev)[y * 50 + x] = b; if (++x > x1) { x = x0; if (++y > y1) y = y0; } return; }
+    if (!dc) { cmd = b; arg.clear(); if (b == 0x12) { x0 = 0; x1 = 49; y0 = 0; y1 = 299; lut = false; power = false; top = 0; busy = now_us + 2000; } else if (b == 0x20) update(); else if (b == 0x32) lutData.clear(); return; }
+    if (cmd == 0x24 || cmd == 0x26) { if (x <= 49 && y <= 299) bank[cmd == 0x24 ? top : top ^ 1][y * 50 + x] = b; if (++x > x1) { x = x0; if (++y > y1) y = y0; } return; }
     arg.push_back(b); size_t n = arg.size();
     if (cmd == 0x44 && n == 2) { x0 = arg[0]; x1 = arg[1]; } else if (cmd == 0x45 && n == 4) { y0 = arg[0] | arg[1] << 8; y1 = arg[2] | arg[3] << 8; } else if (cmd == 0x4e && n == 1) x = b; else if (cmd == 0x4f && n == 2) y = arg[0] | arg[1] << 8; else if (cmd == 0x22) ctl = b; else if (cmd == 0x21 && n == 1) ctl21 = b; else if (cmd == 0x32) { lutData.push_back(b); lut = lutData.size() == 227; }
   }
   void update() {
     if (ctl == 0xe0) { power = true; busy = now_us + 96000; return; } if (ctl == 0x83) { power = false; busy = now_us + 268000; return; } if (ctl == 0x91) { busy = now_us + 5000; return; }
-    uint32_t changed = 0, lying = 0; const char* kind = "full";
-    if (ctl == 0xd7 || ctl == 0xf7) { full++; partsSinceFull = 0; busy = now_us + (ctl == 0xd7 ? 1140000 : 3000000); power = false; for (int i = 0; i < 120000; i++) { uint8_t v = cur[i >> 3] >> (7 - (i & 7)) & 1 ? 0 : 3; changed += glass[i] != v; glass[i] = v; } }
-    else if (ctl == 0xfc || ctl == 0xff) { kind = "part"; part++; partsSinceFull++; maxParts = std::max(maxParts, partsSinceFull); busy = now_us + 358000 + (power ? 0 : 96000); power = true; for (int i = 0; i < 120000; i++) { int s = 7 - (i & 7); bool c = cur[i >> 3] >> s & 1, p = prev[i >> 3] >> s & 1; if ((glass[i] == 0) != p) lying++; if (c != p) { uint8_t v = c ? 0 : 3; changed += glass[i] != v; glass[i] = v; } } if (lying) { if (!ghosts++) event("{\"ev\":\"ghost\",\"px\":" + std::to_string(lying) + ",\"x\":" + std::to_string(x0 * 8) + ",\"y\":" + std::to_string(y0) + ",\"h\":" + std::to_string(y1 - y0 + 1) + ",\"since\":" + std::to_string(partsSinceFull) + "}"); } }
-    else if (ctl == 0xcf && lut) { kind = "grey"; grey++; partsSinceFull = 0; busy = now_us + 1900000; power = false; for (int i = 0; i < 120000; i++) { int s = 7 - (i & 7); bool a = cur[i >> 3] >> s & 1, b = prev[i >> 3] >> s & 1; uint8_t v = a ? (b ? 0 : 1) : (b ? 2 : 3); changed += glass[i] != v; glass[i] = v; } }
+    uint8_t *cur = bank[top], *prev = bank[top ^ 1]; uint32_t changed = 0, lying = 0; const char* kind = "full";
+    if (ctl == 0xd7 || ctl == 0xf7) { full++; partsSinceFull = 0; busy = now_us + (ctl == 0xd7 ? 1140000 : 3000000); power = false; cur = bank[0]; top = 0; for (int i = 0; i < 120000; i++) { uint8_t v = cur[i >> 3] >> (7 - (i & 7)) & 1 ? 0 : 3; changed += glass[i] != v; glass[i] = v; } }
+    else if (ctl == 0xfc || ctl == 0xff) { kind = "part"; part++; partsSinceFull++; maxParts = std::max(maxParts, partsSinceFull); busy = now_us + 358000 + (power ? 0 : 96000); power = true; for (int i = 0; i < 120000; i++) { int s = 7 - (i & 7); bool c = cur[i >> 3] >> s & 1, p = prev[i >> 3] >> s & 1; if ((glass[i] == 0) != p && !(c && !glass[i])) lying++; if (c != p) { uint8_t v = c ? 0 : 3; changed += glass[i] != v; glass[i] = v; } } if (lying) { if (!ghosts++) event("{\"ev\":\"ghost\",\"px\":" + std::to_string(lying) + ",\"x\":" + std::to_string(x0 * 8) + ",\"y\":" + std::to_string(y0) + ",\"h\":" + std::to_string(y1 - y0 + 1) + ",\"since\":" + std::to_string(partsSinceFull) + "}"); } top ^= 1; }
+    else if (ctl == 0xcf && lut) { kind = "grey"; grey++; partsSinceFull = 0; busy = now_us + 1900000; power = false; for (int i = 0; i < 120000; i++) { int s = 7 - (i & 7); bool a = cur[i >> 3] >> s & 1, b = prev[i >> 3] >> s & 1; uint8_t v = a ? (b ? 0 : 2) : (b ? 1 : 3); changed += glass[i] != v; glass[i] = v; } }
     else { event("{\"ev\":\"unknown_update\",\"ctl\":" + std::to_string(ctl) + "}"); return; }
     uint64_t gap = lastRefresh ? now_us - lastRefresh : 0; lastRefresh = now_us;
     if (rec) { std::string s; if (changed) { s.resize(30000); for (int i = 0; i < 120000; i++) s[i >> 2] |= glass[i] << (6 - (i & 3) * 2); } event("{\"ev\":\"refresh\",\"kind\":\"" + std::string(kind) + "\",\"at\":" + std::to_string(now_us / 1000) + ",\"gap\":" + std::to_string(gap / 1000) + ",\"changed\":" + std::to_string(changed) + ",\"lying\":" + std::to_string(lying) + (s.empty() ? "" : ",\"glass\":\"" + b64(s) + "\"") + "}"); }
@@ -130,7 +132,7 @@ void WebServer::reply(int c, const char* t, const std::string& b) { if (sent) re
 int main(int n, char** v) {
   std::ios::sync_with_stdio(false); std::string cfg = n > 1 ? v[1] : "{}"; JsonDocument c; deserializeJson(c, cfg);
   dir = c["dir"] | "."; epoch0 = c["epoch"] | epoch0; stride = c["stride"] | 2; say = c["say"] | false; online = c["online"] | true; rs ^= (uint64_t)(c["seed"] | 1) * 0x9E3779B97F4A7C15ull; panel.rec = c["record"] | false; resetReason = c["reset"] | (int)ESP_RST_POWERON; wantPass = c["pass"] | "correct horse"; ::mkdir((dir + "/fs").c_str(), 0755); ::mkdir((dir + "/nvs").c_str(), 0755);
-  if (slurp(dir + "/glass", cfg) && cfg.size() == 120000) memcpy(panel.glass, cfg.data(), 120000); memset(panel.cur, 0xA5, 15000); memset(panel.prev, 0x5A, 15000);
+  if (slurp(dir + "/glass", cfg) && cfg.size() == 120000) memcpy(panel.glass, cfg.data(), 120000); memset(panel.bank[0], 0xA5, 15000); memset(panel.bank[1], 0x5A, 15000);
   spawn("main", [] { setup(); lastFeed = now_us; for (;;) loop(); });
   for (;;) {
     JsonDocument q; if (deserializeJson(q, line())) return 2; std::string k = q["c"] | "";

@@ -378,6 +378,7 @@ static int lrcRequest(const String& url, bool isSearch, const char* route) {
   g_lastContentLength = 0;
 
   WiFiClientSecure client;
+  client.setHandshakeTimeout(TLS_HANDSHAKE_S);
   trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);

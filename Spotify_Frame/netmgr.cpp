@@ -10,14 +10,75 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
+#include <utility>
 
-static bool tryJoin(const String& ssid, const String& pass, uint32_t ms) {
-  if (!ssid.length()) return false;
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
-  WiFi.setAutoReconnect(true);   // SDK also rejoins on its own after a drop
-  WiFi.begin(ssid.c_str(), pass.c_str());
-  Serial.printf("wifi: joining %s", ssid.c_str());
+// ------------------------------------------------------- the networks it knows
+// The frame lives in more than one house. Every network that ever worked is kept,
+// and it joins whichever is in the air. "gf" holds the newest, where an earlier
+// version looks too; "gf_nets" holds the others, newest first; "gf_fallback" holds
+// the one that came with the installer.
+struct Net { String ssid, pass; int rssi = -999; };
+static constexpr int KEEP = 5;
+
+static int knownNets(Net* out) {
+  int n = 0;
+  auto add = [&](const String& ssid, const String& pass) {
+    if (!ssid.length() || n >= KEEP + 2) return;
+    for (int i = 0; i < n; i++) if (out[i].ssid == ssid) return;   // the newest password wins
+    out[n].ssid = ssid;
+    out[n++].pass = pass;
+  };
+  Preferences p;
+  if (p.begin("gf", true)) { add(p.getString("wifi_ssid", ""), p.getString("wifi_pass", "")); p.end(); }
+  if (p.begin("gf_nets", true)) {
+    for (int i = 0; i < KEEP; i++) {
+      const char s[] = {'s', char('0' + i), 0}, k[] = {'p', char('0' + i), 0};
+      if (p.isKey(s)) add(p.getString(s, ""), p.getString(k, ""));
+    }
+    p.end();
+  }
+  bool own = false;
+  if (p.begin("gf_fallback", true)) {
+    if (p.isKey("wifi_ssid")) { own = true; add(p.getString("wifi_ssid", ""), p.getString("wifi_pass", "")); }
+    p.end();
+  }
+  if (!own) add(WIFI_SSID, WIFI_PASS);
+  return n;
+}
+
+bool netSave(const String& ssid, const String& pass) {
+  if (!ssid.length() || ssid.length() > 32 || pass.length() > 63) return false;
+  Net nets[KEEP + 2];
+  const int n = knownNets(nets);
+  Preferences p;
+  // The others first: a power cut half way must not lose one.
+  if (!p.begin("gf_nets", false)) return false;
+  bool ok = true;
+  for (int i = 0, k = 0; i < n && k < KEEP; i++) {
+    if (nets[i].ssid == ssid) continue;
+    const char s[] = {'s', char('0' + k), 0}, w[] = {'p', char('0' + k), 0};
+    ok &= p.putString(s, nets[i].ssid) == nets[i].ssid.length();
+    ok &= p.putString(w, nets[i].pass) == nets[i].pass.length();
+    k++;
+  }
+  p.end();
+  if (!ok || !p.begin("gf", false)) return false;
+  ok = p.putString("wifi_ssid", ssid) == ssid.length();
+  ok &= p.putString("wifi_pass", pass) == pass.length();
+  p.end();
+  return ok;
+}
+
+static void beginJoin(const Net& to) {
+  // The radio refuses a new name while it is still trying the last one.
+  WiFi.disconnect(false, false);
+  delay(100);
+  WiFi.begin(to.ssid.c_str(), to.pass.c_str());
+}
+
+static bool tryJoin(const Net& to, uint32_t ms) {
+  Serial.printf("wifi: joining %s", to.ssid.c_str());
+  beginJoin(to);
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < ms) {
     delay(300);
@@ -28,71 +89,95 @@ static bool tryJoin(const String& ssid, const String& pass, uint32_t ms) {
   return WiFi.status() == WL_CONNECTED;
 }
 
-NetStart netConnect() {
-  Preferences p;
-  p.begin("gf", false);                          // read-write: may set/clear flags
-  bool force = p.getBool("force_setup", false);
-  bool pending = p.getBool("wifi_pending", false);
-  String ssid = p.getString("wifi_ssid", "");
-  String pass = p.getString("wifi_pass", "");
+// Other networks are in the air, and none it knows: most likely another house, so
+// offer setup soon. With nothing in the air it is more likely a power cut.
+static bool strangeHouse = false;
 
-  if (pending) {
-    // Credentials she just entered in setup — test ONLY these. On success, lock
-    // them in; on failure, reopen the portal with a clear message instead of
-    // silently falling back to the built-in network (which would mask a wrong
-    // password and leave the frame on the wrong Wi-Fi).
-    p.putBool("wifi_pending", false);
-    if (tryJoin(ssid, pass, 18000)) {
-      p.putBool("wifi_failed", false);
-      p.putBool("force_setup", false);
-      p.end();
-      return NET_UP;
-    }
-    p.putBool("wifi_failed", true);
-    p.putBool("force_setup", true);              // arm the portal to reopen
-    p.end();
-    return NET_SETUP;
-  }
-
-  if (force) { p.end(); return NET_SETUP; }          // "re-run setup" was requested
-  p.end();
-  if (tryJoin(ssid, pass, 20000)) return NET_UP;
-  const String triedSsid = ssid, triedPass = pass;
-  p.begin("gf_fallback", true);
-  ssid = p.getString("wifi_ssid", WIFI_SSID);
-  pass = p.getString("wifi_pass", WIFI_PASS);
-  p.end();
-  if (!ssid.length() && !triedSsid.length()) return NET_SETUP;
-  if (ssid == triedSsid && pass == triedPass) return NET_LATER;
-  return tryJoin(ssid, pass, 20000) ? NET_UP : NET_LATER;
+// Put the ones in the air first, strongest first. The rest keep their order: a
+// hidden network never shows in a scan.
+static void rank(Net* nets, int n, int found) {
+  strangeHouse = found > 0;
+  for (int i = 0; i < found; i++)
+    for (int k = 0; k < n; k++)
+      if (WiFi.SSID(i) == nets[k].ssid) strangeHouse = false, nets[k].rssi = max<int>(nets[k].rssi, WiFi.RSSI(i));
+  for (int i = 1; i < n; i++)
+    for (int k = i; k > 0 && nets[k].rssi > nets[k - 1].rssi; k--) std::swap(nets[k], nets[k - 1]);
 }
 
-void netRetry() {
-  static bool second = false;
+NetStart netConnect() {
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);   // SDK also rejoins on its own after a drop
   Preferences p;
-  String ssid, pass;
-  for (int i = 0; i < 2 && !ssid.length(); i++) {
-    p.begin(second ? "gf_fallback" : "gf", true);
-    ssid = p.getString("wifi_ssid", second ? WIFI_SSID : "");
-    pass = p.getString("wifi_pass", second ? WIFI_PASS : "");
+  p.begin("gf", false);                          // read-write: may set/clear flags
+  const bool force = p.getBool("force_setup", false);
+  const bool pending = p.getBool("wifi_pending", false);
+  if (pending) {
+    // Typed into setup a moment ago: test ONLY this one, and say so if it is wrong,
+    // instead of quietly joining another network.
+    p.putBool("wifi_pending", false);
+    Net typed;
+    typed.ssid = p.getString("wifi_ssid", "");
+    typed.pass = p.getString("wifi_pass", "");
+    const bool ok = tryJoin(typed, 18000);
+    p.putBool("wifi_failed", !ok);
+    p.putBool("force_setup", !ok);
     p.end();
-    second = !second;
+    return ok ? NET_UP : NET_SETUP;
   }
-  if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
+  p.end();
+  if (force) return NET_SETUP;                   // "choose another Wi-Fi" was requested
+
+  Net nets[KEEP + 2];
+  const int n = knownNets(nets);
+  if (!n) return NET_SETUP;
+  const int found = WiFi.scanNetworks();
+  rank(nets, n, found);
+  WiFi.scanDelete();
+  uint32_t t0 = millis();
+  for (int i = 0; i < n && millis() - t0 < 36000; i++)
+    if (tryJoin(nets[i], nets[i].rssi > -999 ? 18000 : 9000)) return NET_UP;
+  return NET_LATER;
+}
+
+// Called every half minute while there is no Wi-Fi. A scan runs in the background
+// between two calls, so nothing on the glass waits for it.
+void netRetry() {
+  static uint8_t turn = 0;
+  static bool scanning = false;
+  if (!scanning) {
+    WiFi.disconnect(false, false);
+    scanning = WiFi.scanNetworks(true) != WIFI_SCAN_FAILED;
+    if (scanning) return;
+  }
+  Net nets[KEEP + 2];
+  const int n = knownNets(nets), found = WiFi.scanComplete();
+  if (found == WIFI_SCAN_RUNNING) return;
+  scanning = false;
+  if (n) {
+    rank(nets, n, max(found, 0));
+    int seen = 0;
+    while (seen < n && nets[seen].rssi > -999) seen++;
+    // Take turns, in case the strongest has a new password.
+    beginJoin(nets[turn++ % (seen ? seen : n)]);
+  }
+  WiFi.scanDelete();
 }
 
 // Survives a restart but not a power cut.
 static RTC_NOINIT_ATTR uint32_t rescues;
-uint32_t netRescueAfterMs() { return (rescues ^ 0x47465243u) < 100 && rescues != 0x47465243u ? 3UL * 3600000 : 15UL * 60000; }
+uint32_t netRescueAfterMs() {
+  const uint32_t n = rescues ^ 0x47465243u;
+  if (n > 0 && n < 100) return 3UL * 3600000;        // offered already since it got power
+  return (strangeHouse ? 3UL : 15UL) * 60000;
+}
 
-// Clear the saved network and arm the setup portal for the next boot, so the
-// frame comes up in first-time "choose your Wi-Fi" mode. Everything else in
-// flash (Spotify link, verses, scenes, favorites, settings) is left untouched.
+// Open the setup page at the next start, to add a network. The ones it knows stay,
+// so it finds its way back to another house by itself.
 void netForgetWifi() {
   Preferences p;
   p.begin("gf", false);
-  p.remove("wifi_ssid");
-  p.remove("wifi_pass");
   p.putBool("force_setup", true);
   p.end();
 }
@@ -213,10 +298,9 @@ void netPortal(uint32_t forMs) {
                   "<p><a href='/'>Go back to setup</a></p></main></body></html>");
       return;
     }
+    netSave(ssid, portal.arg("pass"));
     Preferences p;
     p.begin("gf", false);
-    p.putString("wifi_ssid", ssid);
-    p.putString("wifi_pass", portal.arg("pass"));
     p.putBool("wifi_pending", true);      // TEST these on the next boot
     p.putBool("force_setup", false);
     p.end();
@@ -270,5 +354,41 @@ void netReannounce() {
   if (MDNS.begin(MDNS_NAME)) {
     MDNS.addService("http", "tcp", 80);
     Serial.printf("mdns: re-announced http://%s.local\n", MDNS_NAME);
+  }
+}
+
+// ------------------------------------------------------------ over the cable
+// One line from the installer adds a network without the setup page:
+//   GF+WIFI <name in hex> <password in hex>
+// Whoever holds the USB cable can already read and write all of the frame.
+static bool unhex(const char* s, size_t n, String& out) {
+  out = "";
+  if (n % 2) return false;
+  for (size_t i = 0; i < n; i += 2) {
+    if (!isxdigit((unsigned char)s[i]) || !isxdigit((unsigned char)s[i + 1])) return false;
+    const char two[3] = {s[i], s[i + 1], 0};
+    const char c = strtol(two, nullptr, 16);
+    if (!c) return false;
+    out += c;
+  }
+  return true;
+}
+
+void netCableTick() {
+  static char line[212];
+  static size_t n = 0;
+  while (Serial.available()) {
+    const char c = Serial.read();
+    if (c != '\n') { if (n < sizeof line - 1) line[n++] = c; else n = 0; continue; }
+    while (n && line[n - 1] == '\r') n--;
+    line[n] = 0;
+    const size_t got = n;
+    n = 0;
+    if (got < 9 || strncmp(line, "GF+WIFI ", 8)) continue;
+    char* gap = strchr(line + 8, ' ');
+    String ssid, pass;
+    const bool ok = gap && unhex(line + 8, gap - line - 8, ssid) && unhex(gap + 1, line + got - gap - 1, pass) && netSave(ssid, pass);
+    memset(line, 0, sizeof line);
+    Serial.println(ok ? "GF+WIFI saved" : "GF+WIFI refused");
   }
 }

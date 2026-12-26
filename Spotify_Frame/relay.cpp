@@ -142,6 +142,7 @@ void pushKnock(PushTo who) {
 
 static void sendKnock(int who, const String& to) {
   WiFiClientSecure client;
+  client.setHandshakeTimeout(TLS_HANDSHAKE_S);
   trustPublic(client);
   HTTPClient http;
   http.setConnectTimeout(6000);
@@ -198,6 +199,7 @@ static bool plainId(const char* id) {
 static void relayTask(void*) {
   static std::vector<Assembly> parts;
   WiFiClientSecure client;
+  client.setHandshakeTimeout(TLS_HANDSHAKE_S);
   trustPublic(client);
   HTTPClient http;
   http.setReuse(true);
@@ -219,7 +221,11 @@ static void relayTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(200));
     if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1600000000) { client.stop(); continue; }
     // A TLS session needs room. Music has first claim on it.
-    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 40000) { client.stop(); continue; }
+    // It takes some 45 kB in all, of which 17 kB in one piece. Asking for all of it in
+    // one piece shut the mailbox for good once the memory was in smaller pieces.
+    const size_t spare = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    const bool room = client.connected() ? spare > 36000 : spare > 64000 && heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) > 20000;
+    if (!room) { client.stop(); continue; }
 
     for (int box = 0; box < BOXES; box++) {
       if ((int32_t)(millis() - nextPoll[box]) < 0) continue;

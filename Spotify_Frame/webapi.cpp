@@ -12,6 +12,8 @@
 #include "relay.h"
 #include "stage.h"
 #include "config.h"
+#include <esp_heap_caps.h>
+#include <esp_system.h>
 #include "util.h"
 
 #include <WebServer.h>
@@ -159,7 +161,9 @@ static void hStatus() {
   JsonObject jd = doc["device"].to<JsonObject>();
   jd["rssi"] = WiFi.RSSI();
   jd["heap"] = ESP.getFreeHeap();
+  jd["heap_block"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);   // a secure connection wants 17000 in one piece
   jd["uptime_s"] = millis() / 1000;
+  jd["reset"] = (int)esp_reset_reason();   // 1 power, 3 restart, 4 to 7 a crash or a hang
   jd["refreshes"] = epdRefreshCount();
   jd["verses"] = versesCount();
   jd["favs"] = versesFavCount();
@@ -629,7 +633,27 @@ static void hPair() { JsonDocument d; readBody(d); stagePair(!strcmp(d["who"] | 
 
 static void hPairReset() { sendOk(); delay(300); relayNewKey(); ESP.restart(); }
 
+#if GF_BENCH
+#include "crypt.h"
+#include "epaper.h"
+extern bool stageBench(const uint8_t*, size_t, bool, bool);
+static void hBench() {
+  JsonDocument d;
+  std::vector<uint8_t> reel;
+  if (!readBody(d)) { server.send(400, "text/plain", "bad body"); return; }
+  if (d["erase"].is<int>()) epdTune.erase = d["erase"];
+  if (d["deep"].is<bool>()) epdTune.deepFull = d["deep"];
+  const char* b = d["reel"] | "";
+  if (!*b) { sendOk(); return; }
+  if (!unb64url(b, strlen(b), reel) || !stageBench(reel.data(), reel.size(), d["move"] | false, d["grey"] | false)) server.send(409, "text/plain", "no");
+  else sendOk();
+}
+#endif
+
 void webBegin() {
+#if GF_BENCH
+  onPost("/api/bench", hBench);
+#endif
   server.on("/api/stage", HTTP_GET, hStage);
   onPost("/api/stage", hStageSet);
   onPost("/api/stage/test", hStageTest);

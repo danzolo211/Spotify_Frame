@@ -5,7 +5,7 @@ import { tree } from '../studio/cards.js';
 import { Ink } from '../studio/ink.js';
 import { seasonOf } from '../studio/world.js';
 
-const store = openStore('keep'), root = $('#app'); let line, frame = null, items = [], heardAt = 0, tab = 'now', only = false; const films = new Map(), pics = new Map(), asked = new Map();
+const store = openStore('keep'), root = $('#app'); let line, frame = null, items = [], heardAt = 0, tab = 'now', only = false; const films = new Map(), pics = new Map(), asked = new Map(), early = new Map();
 wall(); setInterval(wall, 6e5); worker();
 const sorted = () => items.filter(i => i.d).sort((a, b) => b.d - a.d), film = async i => { if (!i?.reel) return null; if (!films.has(i.id)) films.set(i.id, await decode(i.reel)); return films.get(i.id); };
 
@@ -14,13 +14,13 @@ const hello = () => line?.tell({ c: 'hello', r: 'her' }).catch(() => {});
 // Pictures come back from the frame itself, a few at a time and only when wanted.
 function want(ids) { ids = ids.filter(id => (asked.get(id) ?? 0) < Date.now() - 120000).slice(0, 6); if (!ids.length) return; ids.forEach(id => asked.set(id, Date.now())); line.tell({ c: 'fetch', i: ids }).catch(() => ids.forEach(id => asked.delete(id))); }
 async function heard({ json: e, item }) {
-  if (item) { const { meta, reel } = unpack(item); try { await decode(reel); } catch { return; } const i = items.find(x => x.id === meta.id); if (!i) return; i.reel = reel; await store.put(i); paint(i.id); return; }
+  if (item) { const { meta, reel } = unpack(item); try { await decode(reel); } catch { return; } const i = items.find(x => x.id === meta.id); if (!i) { early.set(meta.id, reel); return; } i.reel = reel; await store.put(i); paint(i.id); return; }
   if (!e) return; heardAt = Math.max(heardAt, e.t || now()); const i = items.find(x => x.id === e.i);
   if (e.e === 'heart' && i) { i.heart = !!e.on; await store.put(i); paint(); }
   else if (e.e === 'gone' && i) { items = items.filter(x => x !== i); await store.drop(i.id); paint(); }
   else if (e.e === 'shown') hello();
   else if (e.e === 'state' && e.t >= (frame?.t ?? 0)) {
-    frame = e; await store.set('frame', e); for (const l of e.list) if (l.d) { const x = items.find(x => x.id === l.i), v = { id: l.i, d: l.d > 1 ? l.d : l.m, m: l.m, k: l.k, x: l.x ?? '', heart: !!l.h }; if (!x) { items.push(v); await store.put(v); } else if (!same(x, v)) { Object.assign(x, v); await store.put(x); } }
+    frame = e; await store.set('frame', e); for (const l of e.list) if (l.d) { const x = items.find(x => x.id === l.i), v = { id: l.i, d: l.d > 1 ? l.d : l.m, m: l.m, k: l.k, x: l.x ?? '', heart: !!l.h }; if (!x) { if (early.has(l.i)) { v.reel = early.get(l.i); early.delete(l.i); } items.push(v); await store.put(v); } else if (!same(x, v)) { Object.assign(x, v); await store.put(x); } }
     want(sorted().slice(0, 12).filter(i => !i.reel).map(i => i.id)); paint();
   } else topLine();
 }
@@ -33,11 +33,12 @@ let glass, onGlass = '';
 const heartButton = i => h('button.round', { 'aria-pressed': String(!!i.heart), 'aria-label': i.heart ? 'Kept. Tap to let it go' : 'Keep this one', onclick: () => setHeart(i, !i.heart) }, icon('heart'));
 async function drawNow() {
   glass ??= new Glass(h('canvas', { 'aria-label': 'The latest moment' })); const all = sorted(), i = all[0], f = await film(i);
-  root.replaceChildren(shell(h('div.col', {}, h('div.frame', {}, h('div.mat', {}, glass.c)),
+  root.replaceChildren(shell(h('div.col', {}, h('div.frame', {}, h('div.mat', {}, glass.c, i && !f && h('p.coming', { role: 'status' }, 'The picture is on its way'))),
     i ? h('div.under', {}, h('p', {}, h('span', { style: 'font:400 19px/1.25 var(--serif);display:block' }, i.x.length > 90 ? i.x.slice(0, 88) + '\u2026' : i.x || 'A moment'), h('span', { style: 'color:var(--on-wall-soft);font-size:13.5px' }, when(i.d))), h('div.btns', {}, h('button.round', { 'aria-label': 'Play it here', disabled: !f, onclick: () => glass.play(f) }, icon('play')), heartButton(i)))
       : h('div.under', {}, h('p', {}, 'When something arrives on the frame, it will be here too.')),
     i && h('button.btn.big', { style: 'margin-top:8px', onclick: () => again(i) }, 'Show it on the frame again'), installCard(), nudge(),
     all.length > 1 && [h('div.sec', {}, h('h2', {}, 'Before this')), grid(all.slice(1, 7))])));
+  if (i && !f) glass.blank();
   if (f) { if (onGlass !== i.id && await store.get('seen') !== i.id) { onGlass = i.id; await store.set('seen', i.id); glass.play(f); } else { onGlass = i.id; glass.rest(f); } }
 }
 function nudge() { if (!installed && !demo || !frame?.key || Notification?.permission !== 'default') return null; const c = h('section.card', {}, h('h3', {}, 'A quiet nudge?'), h('p', {}, 'This phone can tell you when something new is on the frame. It never says what.'), h('button.btn', { onclick: () => notify(true) }, 'Yes, please')); return c; }

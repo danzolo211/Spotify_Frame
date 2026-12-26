@@ -817,7 +817,8 @@ static void wifiTick() {
   if (up) { everUp = true; lastUp = millis(); }
   if (!up) {
     Serial.println("wifi: reconnecting...");
-    if (everUp) WiFi.reconnect(); else netRetry();
+    // Gone for minutes: perhaps another house, or another router.
+    if (everUp && millis() - lastUp < 180000UL) WiFi.reconnect(); else netRetry();
     // A new router, or a new password: after a while, open the setup page for
     // ten minutes, then go back to showing what we have and trying again.
     if (!everUp && !app.note.active && millis() >= netRescueAfterMs()) netPortal(600000);
@@ -950,6 +951,7 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();               // "still alive" — feed the watchdog
   webHandle();
+  netCableTick();
   if (stageTick(musicPlaybackActive())) {   // a story is on the glass
     wifiTick();
     epdPowerTick();

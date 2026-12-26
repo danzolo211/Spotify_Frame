@@ -15,8 +15,8 @@ import { Film } from './reel.js';
 const { heart, branch, limb, envelope, bubble, moon, moonPhase, stars, star, rain, snow, leafUmbrella, wire, daisy, grass, seasonOf } = World;
 
 // ------------------------------------------------------------ words
-// Lay his words out as large as the space allows, then hand them over a few at a
-// time, at the pace someone would write them. Small line-hearts replace emoji.
+// Lay his words out as large as the space allows, then write them on a few letters
+// at a time, left to right, the way a pen would. Small line-hearts replace emoji.
 const HEARTS = /[\u2764\u2665\u2661\u{1F493}-\u{1F49F}\u{1F496}\u{1F9E1}\u{1F90D}\u{1F90E}\u{1F5A4}\u{1FA77}]\ufe0f?/gu;
 export function clean(text, face = 'hand') {
   const t = String(text ?? '').replace(HEARTS, '\u2665').replace(/<3/g, '\u2665');
@@ -43,13 +43,13 @@ export class Words {
     });
     this.size = f.size; this.lines = f.lines.length; this.bottom = y0 + (f.lines.length - 1) * f.leading;
     this.left = Math.min(...this.glyphs.map(g => g.x)); this.right = Math.max(...this.glyphs.map(g => g.x + g.w));
-    const words = this.glyphs.at(-1).word + 1; this.beats = Math.min(beats, words); this.words = words;
+    this.beats = Math.min(beats, this.glyphs.length);
   }
   // k beats of `beats` shown
   draw(ink, k = this.beats) {
     if (this.empty || !this.fits) return;
-    const upto = k >= this.beats ? Infinity : Math.round(k / this.beats * this.words);
-    for (const g of this.glyphs) if (g.word < upto) {
+    const upto = k >= this.beats ? this.glyphs.length : Math.round(k / this.beats * this.glyphs.length);
+    for (const g of this.glyphs.slice(0, upto)) {
       if (g.heart) heart(ink, g.x + g.w / 2, g.y - ascent('hand') * this.size * .42, this.size * .25, { a: .1, ink: this.ink });
       else drawGlyph(ink, g, { ink: this.ink, weight: this.size > 34 ? .7 : 0 });
     }

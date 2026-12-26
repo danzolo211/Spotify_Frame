@@ -123,7 +123,7 @@ class Stream : public Print {
   String readStringUntil(char t) { std::string s; for (int c; (c = read()) >= 0 && c != t;) s += (char)c; return s; }
   String readString() { std::string s; for (int c; (c = read()) >= 0;) s += (char)c; return s; }
 };
-struct SerialT : Print { void begin(unsigned long) {} size_t write(uint8_t c) override; explicit operator bool() const { return true; } using Print::write; };
+struct SerialT : Print { void begin(unsigned long) {} size_t write(uint8_t c) override; explicit operator bool() const { return true; } using Print::write; int available() { return 0; } int read() { return -1; } };
 extern SerialT Serial;
 struct EspT { [[noreturn]] void restart(); uint32_t getFreeHeap(); uint32_t getMinFreeHeap(); uint32_t getFreePsram() { return 6000000; } uint32_t getChipRevision() { return 0; } }; extern EspT ESP;
 

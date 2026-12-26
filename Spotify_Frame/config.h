@@ -3,6 +3,9 @@
 // ============================================================
 #pragma once
 #include <Arduino.h>
+#if __has_include("bench.h")   // test builds only
+#include "bench.h"
+#endif
 
 // ---------- her ----------
 // The name shown on greetings & special days (change any time in the app).
@@ -47,6 +50,8 @@ static const SpecialDate SPECIAL_DATES[] = {
 #define PARTIALS_BEFORE_FULL  30     // fast refreshes before a deep clean
 #define FULL_EVERY_MS         1800000UL // ...or at most every 30 minutes
 #define MIN_REFRESH_GAP_MS    3000   // never refresh faster than this
+// The library would wait 120 s for a stalled handshake, exactly as long as the watchdog does.
+#define TLS_HANDSHAKE_S       8
 #define EPD_PARTIAL_POWER_HOLD_MS 15000UL
                                      // keep panel drive rails up across active
                                      // lyric/progress partials; powering down

@@ -120,13 +120,20 @@ function drawTools() {
 
 // ------------------------------------------------------------------ sending
 const wordsOf = q => (q.mode === 'photo' ? q.caption : q.mode === 'drawn' ? '' : q.text).trim();
+// The picture on the screen may be a moment behind his last word. What goes is drawn
+// from what he wrote, never whatever was drawn last.
+async function fresh() { const q = request(); if (!q) return null; const r = await draw(q); return r.error || r.lost ? null : r.bytes; }
 async function send() {
+  if (send.busy) return; send.busy = true; ui.send.disabled = true; try { await sendNow(await fresh()); } finally { send.busy = false; paintSend(); }
+}
+async function sendNow(reel) {
+  if (!reel) { refresh(); return; }
   const was = d, id = newId(), kind = kindNow(), m = { id, k: kind, m: now(), x: wordsOf(d).slice(0, 600), ...(d.at > now() && { s: d.at }), h: d.hold, ...(d.night && { n: true }) }, i = { id, kind, text: m.x, ref: d.ref, made: m.m, s: m.s ?? 0, hold: d.hold, reel, meta: m, parts: 0 };
   if (!was.at && kind === 'goodnight') m.n = true;
   try { await store.put(i); } catch { toast('This phone has no room to save it, so it was not sent.'); return; } items.push(i); if (d.idea) { await store.drop(d.idea); items = items.filter(x => x.id !== d.idea); }
   d = FRESH(); d.kind = 'tag'; source = null; await store.set('draft', d); drawMake(); scrollTo(0, 0); toast(m.s ? 'Sealed. It will wait for its moment.' : 'On its way.', { label: 'See it', act: () => go('sent') }); flush();
 }
-async function saveIdea() { const id = d.idea ?? newId(), idea = { id, idea: true, made: now(), kind: kindNow(), text: wordsOf(d) || KINDS[kindNow()].title, reel, draft: d.mode === 'photo' ? { ...d, photo: { ...d.photo, crop: undefined } } : d }; await store.put(idea); items = items.filter(i => i.id !== id).concat(idea); d = FRESH(); await store.set('draft', d); drawMake(); toast('Saved for another day.', { label: 'Ideas', act: () => { side = 'ideas'; go('sent'); } }); }
+async function saveIdea() { const id = d.idea ?? newId(), idea = { id, idea: true, made: now(), kind: kindNow(), text: wordsOf(d) || KINDS[kindNow()].title, reel: await fresh() ?? reel, draft: d.mode === 'photo' ? { ...d, photo: { ...d.photo, crop: undefined } } : d }; await store.put(idea); items = items.filter(i => i.id !== id).concat(idea); d = FRESH(); await store.set('draft', d); drawMake(); toast('Saved for another day.', { label: 'Ideas', act: () => { side = 'ideas'; go('sent'); } }); }
 
 let sending = null; const settled = i => i.idea || i.got || i.shown || i.gone || i.refused || !i.reel;
 function flush() { return sending ??= (async () => { await null; try {

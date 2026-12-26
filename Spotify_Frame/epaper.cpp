@@ -21,6 +21,25 @@ static uint32_t refreshes = 0;
 static bool powerOffPending = false;
 static uint32_t powerOffDueAt = 0;
 static const int CLEAN_MAX_H = 100;
+EpdTune epdTune;
+// Both live in the large memory: the small one is what secure connections are made in.
+static uint8_t* onGlass = nullptr;   // what the glass shows, bit 1 = ink
+static uint8_t* lie = nullptr;       // and what a second wipe says it shows
+
+static void remember(int x0, int y, int w0, int h) {
+  if (!onGlass) return;
+  const uint8_t* buf = canvas.getBuffer();
+  for (int r = y; r < y + h; r++) memcpy(onGlass + r * (SCREEN_W / 8) + x0 / 8, buf + r * (SCREEN_W / 8) + x0 / 8, w0 / 8);
+}
+
+// The panel (SSD1683) holds two pictures, and every partial refresh swaps them: the
+// one just shown becomes "previous", and the next command to write "current" lands
+// in the older one. A partial refresh also compares the whole glass, not just its
+// window. So after every refresh BOTH must be made equal to the glass. Write only
+// one, and the next refresh brings back pieces of the picture before last.
+static void settleBanks(const uint8_t* picture, int x, int y, int w, int h) {
+  display.epd2.writeImagePartAgain(picture, x, y, SCREEN_W, SCREEN_H, x, y, w, h, true);
+}
 
 static void epdPowerOffNow() {
   display.epd2.powerOff();
@@ -33,6 +52,8 @@ static void epdHoldPartialPower() {
 }
 
 void epdInit() {
+  onGlass = (uint8_t*)ps_calloc(SCREEN_W / 8 * SCREEN_H, 1);
+  lie = (uint8_t*)ps_calloc(SCREEN_W / 8 * SCREEN_H, 1);
   SPI.begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
   display.init(115200, true, 2, false);   // short reset pulse for Waveshare
   display.setRotation(0);
@@ -53,7 +74,6 @@ void epdPush(PushMode mode, int x, int y, int w, int h) {
   }
   // canvas: bit 1 = ink; GxEPD2 buffer: bit 1 = white  -> invert
   const uint8_t* buf = canvas.getBuffer();
-  display.writeImage(buf, 0, 0, SCREEN_W, SCREEN_H, true);   // -> "current" RAM
 
   // byte-align the partial window in x (the panel addresses partial windows on
   // 8-pixel boundaries); harmless for full/fast, used by PUSH_REGION.
@@ -65,34 +85,26 @@ void epdPush(PushMode mode, int x, int y, int w, int h) {
 
   switch (mode) {
     case PUSH_FULL:
+      display.epd2.selectFastFullUpdate(!epdTune.deepFull);
+      display.epd2.writeImageForFullRefresh(buf, 0, 0, SCREEN_W, SCREEN_H, true);   // both: it may show either
       display.refresh(false);
       partials = 0;
       lastFullMs = millis();
       break;
     case PUSH_FAST:
+      display.epd2.writeImage(buf, 0, 0, SCREEN_W, SCREEN_H, true);
       display.refresh(true);
       partials++;
       break;
     case PUSH_REGION:
+      display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
       display.refresh(x0, y, w0, h);
       partials++;
       break;
   }
-  // Sync the panel's "previous" RAM bank so it MIRRORS the glass — no more, no
-  // less. This panel (SSD1683) computes a partial refresh as the transition
-  // previous->current; the baseline must match what is physically on the glass.
-  // A full/fast refresh changed the whole glass, so copy the whole buffer. But
-  // a PUSH_REGION only changed ONE window; copying the whole buffer here would
-  // tell the panel that areas we never repainted (e.g. the elapsed digits on a
-  // bar-only tick) already match the canvas, so the next partial would diff
-  // against a baseline that isn't on the glass and ghost — exactly what left
-  // the "background" of old digits and jumbled 8 -> 3. Copy just the window we
-  // actually refreshed and the baseline stays honest.
-  if (mode == PUSH_REGION)
-    display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
-                                          x0, y, w0, h, true);
-  else
-    display.epd2.writeImageToPrevious(buf, 0, 0, SCREEN_W, SCREEN_H, true);
+  if (mode == PUSH_REGION) settleBanks(buf, x0, y, w0, h);
+  else settleBanks(buf, 0, 0, SCREEN_W, SCREEN_H);
+  if (mode == PUSH_REGION) remember(x0, y, w0, h); else remember(0, 0, SCREEN_W, SCREEN_H);
   // Full refreshes can power down immediately. Partial refreshes stay powered
   // briefly so lyric/progress strips do not power-cycle the whole glass every
   // line; epdPowerTick() powers down once updates have gone quiet.
@@ -127,11 +139,11 @@ static void regionCleanCore(int x, int y, int w, int h) {
 
   const uint8_t* buf = canvas.getBuffer();
 
-  // Phase 1 — blank the region to white. Set BOTH RAM banks to white so the
-  // next transition baselines from a clean white, not the old glyphs.
+  // Phase 1 — blank the region to white, in both banks, so the next transition
+  // starts from a clean white, not the old glyphs.
   display.epd2.writeImage(white, x0, y, w0, h, false);
   display.refresh(x0, y, w0, h);
-  display.epd2.writeImageToPrevious(white, x0, y, w0, h, false);
+  display.epd2.writeImageAgain(white, x0, y, w0, h, false);
 
   // Phase 2 — paint only this window's real content, a clean white->content
   // transition. Do not load the full canvas into current RAM here: on this
@@ -139,11 +151,8 @@ static void regionCleanCore(int x, int y, int w, int h) {
   display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H,
                               x0, y, w0, h, true);
   display.refresh(x0, y, w0, h);
-  // Sync ONLY this window into "previous" (mirror the glass). Writing the whole
-  // buffer would poison the baseline for regions we didn't repaint here (e.g.
-  // the progress bar), reintroducing ghosting on the next partial elsewhere.
-  display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
-                                        x0, y, w0, h, true);
+  settleBanks(buf, x0, y, w0, h);
+  remember(x0, y, w0, h);
 
   epdHoldPartialPower();
   lastPushMs = millis();
@@ -221,13 +230,13 @@ void epdPushRegionMaskedClean(int x, int y, int w, int h,
 
   display.epd2.writeImage(scratch, x0, y, w0, h, false);
   display.refresh(x0, y, w0, h);
-  display.epd2.writeImageToPrevious(scratch, x0, y, w0, h, false);
+  display.epd2.writeImageAgain(scratch, x0, y, w0, h, false);
 
   display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H,
                               x0, y, w0, h, true);
   display.refresh(x0, y, w0, h);
-  display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
-                                        x0, y, w0, h, true);
+  settleBanks(buf, x0, y, w0, h);
+  remember(x0, y, w0, h);
   epdHoldPartialPower();
   lastPushMs = millis();
   refreshes += 2;
@@ -253,8 +262,8 @@ void epdPushRegionDiff(int x, int y, int w, int h) {
   display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H,
                               x0, y, w0, h, true);
   display.refresh(x0, y, w0, h);
-  display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H,
-                                        x0, y, w0, h, true);
+  settleBanks(buf, x0, y, w0, h);
+  remember(x0, y, w0, h);
   epdHoldPartialPower();
   lastPushMs = millis();
   refreshes++;
@@ -268,17 +277,39 @@ void epdPushLyric(int x, int y, int w, int h) {
 }
 
 // ------------------------------------------------------------------ moments
-void epdStoryStep(int x, int y, int w, int h) {
-  if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > SCREEN_W || y + h > SCREEN_H) return;
+int epdStoryStep(int x, int y, int w, int h) {
+  if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > SCREEN_W || y + h > SCREEN_H) return 0;
   const int x0 = x & ~7, w0 = ((x + w + 7) & ~7) - x0;
   const uint8_t* buf = canvas.getBuffer();
   display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
   display.refresh(x0, y, w0, h);
-  display.epd2.writeImagePartToPrevious(buf, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
-  epdHoldPartialPower();
-  lastPushMs = millis();
   partials++;
   refreshes++;
+  int took = 1;
+  // One differential update leaves a pale trace of every erased line. Tell the
+  // controller those pixels are still black and let it drive just them to white again.
+  for (int pass = 0; onGlass && lie && pass < epdTune.erase; pass++) {
+    bool any = false;
+    for (int r = y; r < y + h; r++)
+      for (int c = x0 / 8; c < (x0 + w0) / 8; c++) {
+        const int i = r * (SCREEN_W / 8) + c;
+        const uint8_t gone = onGlass[i] & ~buf[i];
+        any |= gone != 0;
+        lie[i] = buf[i] | gone;
+      }
+    if (!any) break;
+    display.epd2.writeImagePartToPrevious(lie, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
+    display.epd2.writeImagePart(buf, x0, y, SCREEN_W, SCREEN_H, x0, y, w0, h, true);
+    display.refresh(x0, y, w0, h);
+    partials++;
+    refreshes++;
+    took++;
+  }
+  settleBanks(buf, x0, y, w0, h);
+  remember(x0, y, w0, h);
+  epdHoldPartialPower();
+  lastPushMs = millis();
+  return took;
 }
 
 uint32_t epdStepsSinceFull() { return partials; }
@@ -286,7 +317,9 @@ uint32_t epdStepsSinceFull() { return partials; }
 // The controller's four-tone mode needs its own voltages and waveform, which
 // GxEPD2 has no call for, so this speaks to it directly: the sequence and table
 // are Waveshare's (EPD_4in2_V2, "4Gray"). Both RAM banks together select one of
-// four waveforms per pixel. Everything is reset afterwards.
+// four waveforms per pixel: 1,1 white; 0,1 light; 1,0 dark; 0,0 black, as seen on
+// the glass. The other way round, the two greys trade places and a face looks like
+// an X-ray. Everything is reset afterwards.
 #if defined(PANEL_GDEY042T81)
 static const SPISettings greySpi(4000000, MSBFIRST, SPI_MODE0);
 
@@ -355,10 +388,10 @@ void epdGrey(const uint8_t* packed) {
   raw(0x45, {0x00, 0x00, 0x2B, 0x01});
   raw(0x4E, {0x00});
   raw(0x4F, {0x00, 0x00});
-  rawPlane(0x24, packed, 0b0011);        // white, light
+  rawPlane(0x24, packed, 0b0101);        // white, dark
   raw(0x4E, {0x00});
   raw(0x4F, {0x00, 0x00});
-  rawPlane(0x26, packed, 0b0101);        // white, dark
+  rawPlane(0x26, packed, 0b0011);        // white, light
   raw(0x22, {0xCF});
   raw(0x20);
   if (!rawWait(8000)) Serial.println("panel: the four-tone refresh did not finish");

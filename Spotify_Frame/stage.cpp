@@ -165,7 +165,15 @@ static void finish() {
   m->until = now ? now + (int32_t)(app.note.until - millis()) / 1000 : 1;
   if (m->plays < 255) m->plays++;
   momentsSave();
-  if (first) { tell("shown", m->id, "d", m->shown); pushKnock(PUSH_HER); pushKnock(PUSH_HIM); }
+  if (first) {
+    tell("shown", m->id, "d", m->shown);
+    // The picture goes along at once, so it is waiting when she opens her app, even
+    // if this frame is unplugged by then.
+    std::vector<uint8_t> item;
+    if (momentsLoadFile(m->id, item)) relayTellItem(m->id, std::move(item));
+    pushKnock(PUSH_HER);
+    pushKnock(PUSH_HIM);
+  }
 }
 
 static bool start(bool move, bool grey) {
@@ -174,7 +182,7 @@ static bool start(bool move, bool grey) {
   turnAt = settleAt = 0;
   int steps = 0;
   for (int i = 0; i < reel.count; i++) steps += !reel.frame[i].page;
-  if (!move || reel.pages || reel.count < 2 || !motionAllowed(steps)) {
+  if (!move || reel.pages || reel.count < 2 || !motionAllowed(steps * (1 + epdTune.erase))) {
     if (reel.pages) reelApply(reel, 0, canvas.getBuffer()); else reelLast(reel, canvas.getBuffer());
     drawMoon();
     frameNo = reel.pages ? 0 : reel.count - 1;
@@ -183,8 +191,6 @@ static bool start(bool move, bool grey) {
     finish();
     return true;
   }
-  stepsHour += steps;
-  stepsDay += steps;
   frameNo = 0;
   reelApply(reel, 0, canvas.getBuffer());
   drawMoon();
@@ -201,8 +207,16 @@ static void step() {
   const ReelFrame& f = reel.frame[++frameNo];
   reelApply(reel, frameNo, canvas.getBuffer());
   if (f.page) { drawMoon(); epdPush(PUSH_FULL); }
-  else epdStoryStep(f.x0 * 8, f.y0, f.bytes * 8, f.rows);
+  else {
+    // Every refresh counts against the hour, the second wipe too.
+    const int took = epdStoryStep(f.x0 * 8, f.y0, f.bytes * 8, f.rows);
+    stepsHour += took;
+    stepsDay += took;
+  }
   frameAt = millis();
+#if GF_BENCH
+  Serial.printf("step %d %lu\n", frameNo, (unsigned long)frameAt);
+#endif
 }
 
 static bool showMoment(Moment& m, bool move, uint16_t holdMin) {
@@ -540,6 +554,17 @@ bool stageTick(bool musicOn) {
   if (now && app.mode == MODE_VERSE && !app.quiet && !musicOn && !app.note.active) { memoryTick(now); if (!playing && app.mode == MODE_VERSE) visitTick(now); }
   return playing;
 }
+
+#if GF_BENCH
+// Test builds only: put any reel on the glass.
+bool stageBench(const uint8_t* data, size_t size, bool move, bool grey) {
+  if (playing) return false;
+  if (app.note.active) { stagePutAway(); app.note.active = false; }
+  night = false;
+  const Scene s = {data, (uint32_t)size};
+  return showScene(s, move, 1800000, grey);
+}
+#endif
 
 void stageReport(JsonDocument& d) {
   d["motion"] = stageFlags.motion;

@@ -6,6 +6,13 @@
 // panel. The same buffer feeds the phone app's live screen mirror.
 extern GFXcanvas1 canvas;
 
+// How hard the panel is driven.
+struct EpdTune {
+  uint8_t erase = 1;       // extra passes over lines a story has just rubbed out
+  bool deepFull = false;   // the panel's slow, thorough full refresh instead of the quick one
+};
+extern EpdTune epdTune;
+
 enum PushMode { PUSH_FULL, PUSH_FAST, PUSH_REGION };
 
 void epdInit();
@@ -41,8 +48,8 @@ void epdPushRegionMaskedClean(int x, int y, int w, int h,
 void epdPushLyric(int x, int y, int w, int h);
 // ---- moments
 // The next picture of a story: one differential update of exactly the changed
-// window, of any height. No blanking, no rate limit; stage.cpp keeps the budget.
-void epdStoryStep(int x, int y, int w, int h);
+// window, of any height. No rate limit; stage.cpp keeps the budget, and counts what this returns.
+int epdStoryStep(int x, int y, int w, int h);   // how many refreshes it took
 // Four tones, by the panel maker's own waveform. `packed` is 30000 bytes, two
 // bits a pixel, 0 white .. 3 black. Always followed by a full refresh.
 void epdGrey(const uint8_t* packed);

@@ -14,7 +14,7 @@ from migration_core import (canonical_table, check_table, image_bytes, require,
                             sha256, TABLE_OFFSET, MigrationError)
 
 DATA = ROOT / "Spotify_Frame" / "data"
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 CHANNEL = b"graceframe-s3-16m-ota-v1\n"
 APP_FILES = {
     "index.html": "text/html; charset=utf-8",
